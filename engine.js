@@ -213,7 +213,7 @@ function gain(n,avg,lr,lo,sd){if(n<=0)return 0;const big=33,l=Math.min(lr,avg*.4
 const squeeze=(x,a,b)=>x<=a?x:Math.min(b,Math.round(a+(x-a)*.4)); // busy days happen, silly ones do not
 function play(p,m){ // m = expected PPR points this week; builds a stat line and scores it
   const R=Math.round;let pts,line,st;
-  if(p.pos==='QB'){const E=styleLine(p,m),py=Math.max(40,R(E.py*Math.max(.35,1+gauss()*.24))),pt=pois(E.pt),it=pois(E.int),ca=squeeze(pois(E.car*Math.max(.3,1+gauss()*.2)),11,16),rt=Math.min(ca,pois(E.rt)),ry=ca?R(ca*E.ry/E.car+gauss()*4*Math.sqrt(ca)):0,cm=Math.max(1,R(py/clamp(E.py/28/E.acc+gauss()*1.1,8.5,15))),at=Math.max(cm+it,R(cm/clamp(E.acc+gauss()*.055,.42,.86)));st={cmp:cm,att:at,py,pt,int:it,car:ca,ry,rt}}
+  if(p.pos==='QB'){const E=styleLine(p,m),py=Math.max(40,R(E.py*Math.max(.35,1+gauss()*.24))),pt=pois(E.pt),it=pois(E.int),ca=squeeze(pois(E.car*Math.max(.3,1+gauss()*.2)),11,16),rt=Math.min(ca,pois(E.rt)),ry=ca?R(ca*E.ry/E.car+gauss()*4*Math.sqrt(ca)):0,cm=Math.max(1,R(py/clamp(E.py/28/E.acc+gauss()*1.1,8.5,15))),at=Math.max(cm+it,squeeze(R(cm/clamp(E.acc+gauss()*.05,.46,.86)),41,56));st={cmp:cm,att:at,py,pt,int:it,car:ca,ry,rt}}
   else if(p.pos==='K'){const fg=pois(m*.21),xp=pois(m*.3),fa=fg+pois(.3);st={fg,fga:fa,xp};pts=fg*3+xp+(fg?pois(fg*.22):0);line=`${fg} FG, ${xp} XP`}
   else if(p.pos==='DST'){let pa;const sk=pois(m*.33*dsty(p)[0]),to=pois(m*.17*dsty(p)[1]),td=pois(m*.016);pa=Math.max(0,R(22-(m-7)*1.6+gauss()*8));if(pa===1)pa=3;st={sk,to,dt:td,pa};pts=sk+to*2+td*6+(pa===0?10:pa<7?7:pa<14?4:pa<21?1:pa<28?0:pa<35?-1:-4);line=`${sk} sacks, ${to} takeaways${td?`, ${td} TD`:''}, ${pa} allowed`}
   else{const x=styleLine(p,m),rb=p.pos==='RB',g=clamp(1+gauss()*.2,.4,1.5),h=clamp(1+gauss()*.2,.4,1.5);
@@ -281,13 +281,15 @@ function playAll(w){
   const all=Object.values(on),of=x=>all.filter(p=>x.includes(p.pos)),R=Math.round;
   for(const p of of('RB WR TE')){L[p.id]=playWeek(p,M[p.id]/S.talent[p.id],w)[2]}
   // one quarterback can only throw for so much: when a whole receiving corps goes off at once, trim it to a real team total
-  for(const t in T){const l=of('WR TE').filter(p=>team(p)===t).map(p=>L[p.id]),c=of('RB').filter(p=>team(p)===t).reduce((a,p)=>a+L[p.id].cy,0),y=l.reduce((a,s)=>a+s.cy,0);if(y+c>300&&y>0){const f=Math.max(.6,(300+(y+c-300)*.4-c)/y);l.forEach(s=>s.cy=R(s.cy*f))}let n=l.reduce((a,s)=>a+s.ct,0);while(n>4&&rnd()<.85){const s=l.filter(s=>s.ct).sort((a,b)=>b.ct-a.ct)[0];s.ct--;n--}}
+  for(const t in T){const l=of('WR TE').filter(p=>team(p)===t).map(p=>L[p.id]),c=of('RB').filter(p=>team(p)===t).reduce((a,p)=>a+L[p.id].cy,0),y=l.reduce((a,s)=>a+s.cy,0);if(y+c>300&&y>0){const f=Math.max(.6,(300+(y+c-300)*.4-c)/y);l.forEach(s=>s.cy=R(s.cy*f))}
+    const all=of('RB WR TE').filter(p=>team(p)===t).map(p=>L[p.id]),tr=all.reduce((a,s)=>a+s.rec,0);if(tr>25){const f=(25+(tr-25)*.45)/tr;all.forEach(s=>{const r=Math.max(s.ct,s.rec?1:0,R(s.rec*f)),k=s.rec?r/s.rec:1;s.tgt=Math.max(r,R(s.tgt*k));s.rec=r})}
+    l.forEach(s=>s.ct=Math.min(s.ct,4));let n=l.reduce((a,s)=>a+s.ct,0);while(n>5||n>4&&rnd()<.85){const s=l.filter(s=>s.ct).sort((a,b)=>b.ct-a.ct)[0];s.ct--;n--}}
   for(const p of all)if(!'RB WR TE'.includes(p.pos)){const m=M[p.id];X[p.id]=p.pos==='QB'?{a:rnd(),b:rnd(),it:pois(styleLine(p,m).int),u:Math.max(.2,1+gauss()*.34),z:gauss(),v:rnd(),ac:gauss()*.05}:p.pos==='K'?{fg:pois(m*.21),miss:pois(.3),long:rnd()}:{sk:pois(m*.33*dsty(p)[0]),fum:pois(Math.max(.12,(m*.17-.62)*dsty(p)[1])),td:pois(m*.016)}}
   const inv=(l,u)=>{let k=0,c=Math.exp(-l),s=c;while(u>s&&k<9){k++;c*=l/k;s+=c}return k};
   const derive=()=>{for(const t in T)T[t]=t0();
     for(const p of of('RB WR TE')){const s=L[p.id],q=T[team(p)],c=catchE(p,M[p.id]);q.rec+=s.rec;q.cy+=s.cy;q.ct+=s.ct;q.rt+=s.rt||0;q.ey+=c.cy;q.et+=c.ct}
-    for(const p of of('QB')){const q=T[team(p)],m=M[p.id],E=passE(p,m),x=X[p.id],oy=R(Math.max(0,E.py-q.ey)*(.4+1.2*x.a)*(q.cy>280?.5:1)),ot=inv(Math.max(0,E.pt-q.et),x.b),oc=oy||ot?Math.max(ot,1,R(oy/11)):0,py=q.cy+Math.max(oy,ot*3),pt=q.ct+ot,cmp=q.rec+oc,r0=E.ry/10+E.rt*6,over=(Math.max(E.py,q.ey)-E.py)/25+4*(Math.max(E.pt,q.et)-E.pt),k=clamp(1-over*.25/Math.max(r0,.5),.82,1),ca=squeeze(R(E.car*k*x.u),11,16),ry=ca?R(ca*E.ry/E.car+x.z*4*Math.sqrt(ca)):0,rt=Math.min(ca,inv(E.rt*k,x.v));
-      L[p.id]={cmp,att:Math.max(cmp+x.it,R(cmp/clamp(E.acc+x.ac,.45,.85))),py,pt,int:x.it,car:ca,ry,rt};q.pt=pt;q.rt+=rt;q.int=x.it}
+    for(const p of of('QB')){const q=T[team(p)],m=M[p.id],E=passE(p,m),x=X[p.id],oy=R(Math.max(0,E.py-q.ey)*(.4+1.2*x.a)*(q.cy>280?.4:.8)),ot=Math.min(inv(Math.max(0,E.pt-q.et),x.b),Math.max(0,5-q.ct)),oc=oy||ot?Math.max(ot,1,R(oy/13)):0,py=q.cy+Math.max(oy,ot*3),pt=q.ct+ot,cmp=q.rec+oc,r0=E.ry/10+E.rt*6,over=(Math.max(E.py,q.ey)-E.py)/25+4*(Math.max(E.pt,q.et)-E.pt),k=clamp(1-over*.25/Math.max(r0,.5),.82,1),ca=squeeze(R(E.car*k*x.u),11,16),ry=ca?R(ca*E.ry/E.car+x.z*4*Math.sqrt(ca)):0,rt=Math.min(ca,inv(E.rt*k,x.v));
+      L[p.id]={cmp,att:Math.max(cmp+x.it,Math.ceil(cmp/.88),squeeze(R(cmp/clamp(E.acc+.015+x.ac*.9,.48,.85)),41,56)),py,pt,int:x.it,car:ca,ry,rt};q.pt=pt;q.rt+=rt;q.int=x.it}
     for(const t in T)T[t].td=(T[t].pt??T[t].ct)+T[t].rt;
     for(const p of of('K')){const q=T[team(p)],x=X[p.id];L[p.id]={fg:x.fg,fga:x.fg+x.miss,xp:Math.max(0,q.td-(x.long<.06?1:0))};q.fg=x.fg;q.xp=L[p.id].xp}
     for(const p of of('DST')){const f=(S.opp[w][team(p)]||'').slice(3),q=T[f]||t0(),x=X[p.id],to=(q.int||0)+x.fum;L[p.id]={sk:x.sk,to,dt:Math.min(x.td,Math.max(1,to)),pa:(q.td||0)*6+(q.xp??q.td??0)+(q.fg||0)*3}}};
