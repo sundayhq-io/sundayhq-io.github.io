@@ -51,6 +51,7 @@ function drawPlay(e){
   if(e.k==='pass'){
     const rb=e.rc!=null&&P[e.rc].pos==='RB',y=e.y,s=R()<.5?1:-1,L=e.td?100-y:Math.round(r(Math.max(2,Math.min(18,90-y)),Math.max(2,96-y)));let air=y*r(.45,.95);
     o.route=rb?(y>18?'out':'flat'):y<4?'screen':y>32?pickR(['go','go','post','corner'],R):y>14?pickR(['post','in','out','corner','curl','go','slant'],R):pickR(['slant','out','curl','in','slant'],R);
+    if(!rb&&e.rc!=null){const s=STYLE[P[e.rc].pos+P[e.rc].n],deep=s&&(P[e.rc].pos==='WR'?s[4]>=12.5:s[4]>=8.3),short=s&&(P[e.rc].pos==='WR'?s[4]<9.2:s[4]<5.6);if(deep&&y>14)o.route=pickR(['go','go','go','post','post','corner'],R);if(short&&y<26)o.route=y<7?pickR(['screen','slant','flat','curl'],R):pickR(['slant','slant','in','curl','out'],R);if(short)air=y*r(.25,.6)}
     if(o.route==='go')air=y*r(.72,.97);if(o.route==='screen'||o.route==='flat')air=Math.min(y,r(-1,3));if(o.route==='slant')air=Math.min(air,r(6,14));air=Math.max(o.route==='screen'?-2:1,air);
     const y0=rb?C+s*4:C+s*(o.route==='out'||o.route==='corner'?r(9,13):r(15,21)),d=-s,x=L+air;
     const rt={slant:[[L,y0],[L+Math.min(3,air*.35),y0],[x,y0+d*Math.min(13,air*.9+3)]],go:[[L,y0],[L+air*.35,y0+s*1.2],[x,y0+s*.5]],out:[[L,y0],[x,y0+s*.4],[x+.6,y0+s*8]],in:[[L,y0],[x,y0],[x+.4,y0+d*12]],post:[[L,y0],[L+air*.62,y0],[x,y0+d*8]],corner:[[L,y0],[L+air*.62,y0],[x,y0+s*8]],curl:[[L,y0],[x+3.5,y0],[x,y0+d*1.6]],screen:[[L,y0],[L-1.5,y0+d*2],[x,y0+d*6]],flat:[[L-6,y0],[L-3,y0+s*7],[x,y0+s*13]]}[o.route].map(([a,b])=>[a,lat(b)]);

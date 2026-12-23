@@ -28,10 +28,25 @@ const fits=(slot,pos)=>slot===pos||(slot==='FLEX'&&(pos==='RB'||pos==='WR'||pos=
 const regWeeks=()=>S.nopo?LW():LW()-PRNDS[PLAYOFF(S.n)];
 const team=p=>p.nfl||S.land[p.id];
 const RECW={PPR:1,Half:.5,Standard:0},RECSH={RB:.19,WR:.35,TE:.38},YPR={RB:7.5,WR:12.5,TE:10.3};
-const scored=(p,m)=>RM?m*(1-p.rs*(1-RECW[S.scoring])):m*(1-(RECSH[p.pos]||0)*(1-RECW[S.scoring]));
+const scored=(p,m)=>RM?m*(1-p.rs*(1-RECW[S.scoring])):m*(1-recSh(p)*(1-RECW[S.scoring]));
 
-const passE=(p,m)=>{const mo=MOB[p.n]||.15;return{py:Math.max(90,130+6*m-20*mo),pt:Math.max(.5,.25+.075*m-.15*mo)}};
-const catchE=(p,m)=>{const s=RECSH[p.pos],y=YPR[p.pos];return{cy:m*s*y,ct:p.pos==='RB'?m*.0084:m*(1-s-s*y/10)/6}};
+const AVG={QB:[31,64,7.2,2.2,3.3,4.3,.18,4.7],RB:[9,4.25,2.1,2.3,78,7.5,3.3,4],WR:[5,62,12.9,18,11,8],TE:[4,71,10.2,11,6.3,7.7]},styleOf=p=>STYLE[p.pos+p.n]||AVG[p.pos];
+// the line a man is expected to post when he is worth m PPR points: his own touches and efficiency, with touchdowns making up the rest
+let mxC={};function styleLine(p,m){const key=p.pos+p.n+m;if(mxC.k===key)return mxC.v;const s=styleOf(p);let o;
+  if(p.pos==='QB'){const[at,cp,ya,ip,ca,yc,rt,tp]=s,r0=ca*yc/10+rt*6,t0=at*ya/25+at*tp*.04-at*ip*.02,k=clamp(m/(r0+t0),.25,1.7),rk=Math.pow(k,.6),it=at*ip/100,rush=r0*rk,A=Math.max(3,m-rush+2*it),j=A/(at*ya/25+at*tp*.04),py=at*ya*Math.pow(j,.7),pt=Math.max(.25,(A-py/25)/4);
+    o={py,pt,int:it,ry:ca*yc*rk,rt:rt*rk,car:ca*Math.pow(k,.3),acc:cp/100,yc}}
+  else{const rb=p.pos==='RB',[ca,yc,rl,tg,c,yr,rp,cp]=rb?s:[0,0,0,s[0],s[1],s[2],0,s[5]],cr=c/100,T=tg*cr,n0=ca*yc/10+T*(1+yr/10),d0=(ca*rp+T*cp)*.06,k=m/(n0+d0),top=Math.min(rb?21.5/ca:9,(rb?8.5:12.3)/tg);
+    // more points come first from more work, up to what a real workload allows, then from big plays and scores
+    let v=Math.min(top,Math.max(.03,k<1?Math.pow(k,.95):Math.pow(k,.72))),e=clamp(Math.pow(Math.max(.2,k/v),.4),.75,1.22),y=v*(ca*yc*e/10+T*(1+yr*e/10));const cap=Math.max(0,m*.97);if(y>cap){v*=cap/y;y=cap}
+    const td=(m-y)/6,rs=ca*rp/(ca*rp+T*cp||1);o={car:ca*v,ry:ca*v*yc*e,tgt:tg*v,rec:T*v,cy:T*v*yr*e,rt:td*rs,ct:td*(1-rs),yc:yc*e,yr:yr*e,cr,rl:rl/100,cl:rb?.05:s[3]/100}}
+  mxC={k:key,v:o};return o}
+const recSh=p=>RM?p.rs||0:RECSH[p.pos]?p.rsh??=clamp(styleLine(p,p.ppg).rec/p.ppg,.02,.5):0;
+const passE=(p,m)=>styleLine(p,m),catchE=(p,m)=>styleLine(p,m);
+// what kind of player he is, in a couple of words
+function kind(p){const s=STYLE[p.pos+p.n];if(!s)return'';if(p.pos==='QB')return s[4]*s[5]>=29?'Dual threat':s[4]*s[5]>=20?'Mobile passer':s[2]>=7.7?'Downfield passer':s[1]>=66.5?'Accurate passer':'Pocket passer';
+  if(p.pos==='RB')return s[3]>=4.4&&s[0]>=12?'Every-down back':s[3]>=3.2&&s[0]<11?'Pass-catching back':s[0]>=14?'Workhorse':s[2]>=3?'Home run hitter':s[6]>=5?'Goal-line back':s[0]>=11?'Lead back':'Rotation back';
+  if(p.pos==='WR')return s[4]>=13.2||s[2]>=15.5?'Deep threat':s[4]<8.8?'Slot and short game':s[0]>=8&&s[1]>=66?'Volume target':s[5]>=11.5?'Red zone target':s[3]>=20?'Big-play receiver':s[0]>=7.5?'Go-to receiver':'Possession receiver';
+  return s[0]>=6.5?'Volume target':s[4]>=8.3||s[2]>=11.8?'Seam stretcher':s[5]>=10.5?'Red zone target':s[1]>=76?'Safety valve':'All-around tight end'}
 const live=p=>RM?true:!(p.gone&&S.y>=2)&&p.id<(S.np||436); // players added later join new leagues only
 let mates={};
 function buildMates(){mates={};if(RM){use={};return}for(const p of P){if(!live(p))continue;const k=team(p)+p.pos;(mates[k]=mates[k]||[]).push(p)}for(const k in mates)mates[k].sort((a,b)=>b.ppg-a.ppg);
@@ -187,20 +202,24 @@ function makeOffer(){S.offers=[];if(S.mp||deadline()||S.phase!=='season')return;
 // weekly stat lines are saved in this order for the game log
 const GL={QB:['cmp','att','py','pt','int','car','ry','rt'],RB:['car','ry','rt','rec','tgt','cy','ct'],WR:['rec','tgt','cy','ct'],TE:['rec','tgt','cy','ct'],K:['fg','fga','xp'],DST:['sk','to','dt','pa']};
 function projLine(p,w=S.week){ // expected stat line behind a weekly projection
-  const v=proj(p,w),sh=RECSH[p.pos]||0,m=v/(1-sh*(1-RECW[S.scoring])),o={fp:v};if(!v)return o;
-  if(p.pos==='QB'){const E=passE(p,m),t=E.pt,r=Math.max(.4,m+1.4-E.py/25-4*t);return{...o,py:E.py,pt:t,int:.7,ry:r*6.5,rt:r*.35/6}}
-  if(p.pos==='RB')return{...o,ry:m*(.748-sh*1.75)*10,rt:m*.034,car:m*(.748-sh*1.75)*10/4.4,rec:m*sh,cy:m*sh*7.5,ct:m*.008};
-  if(p.pos==='K')return{...o,fg:m*.21,fga:m*.21+.3,xp:m*.3};if(p.pos==='DST')return{...o,sk:m*.33,to:m*.17,dt:m*.016,pa:Math.max(0,22-(m-7)*1.6)};
-  const y=YPR[p.pos];return{...o,rec:m*sh,tgt:m*sh*1.5+.4,cy:m*sh*y,ct:m*(1-sh-sh*y/10)/6}}
+  const v=proj(p,w),m=v/(1-recSh(p)*(1-RECW[S.scoring])),o={fp:v};if(!v)return o;
+  if(p.pos==='K')return{...o,fg:m*.21,fga:m*.21+.3,xp:m*.3};if(p.pos==='DST')return{...o,sk:m*.33*dsty(p)[0],to:m*.17*dsty(p)[1],dt:m*.016,pa:Math.max(0,22-(m-7)*1.6)};
+  const x=styleLine(p,m);if(p.pos==='QB')return{...o,py:x.py,pt:x.pt,int:x.int,ry:x.ry,rt:x.rt};
+  return p.pos==='RB'?{...o,ry:x.ry,rt:x.rt,car:x.car,rec:x.rec,tgt:x.tgt,cy:x.cy,ct:x.ct}:{...o,rec:x.rec,tgt:x.tgt,cy:x.cy,ct:x.ct}}
+const dsty=p=>STYLE['DST'+team(p)]||[1,1];
+const flips=(n,c)=>{let k=0;for(let i=0;i<n;i++)if(rnd()<c)k++;return k};
+// yards on n touches: most go for a normal gain, and a few break long as often as they really do for him
+function gain(n,avg,lr,lo,sd){if(n<=0)return 0;const big=33,l=Math.min(lr,avg*.45/big);let y=0,b=0;for(let i=0;i<n;i++)if(rnd()<l){y+=Math.min(80,20-13*Math.log(1-rnd()*.99));b++}const r=n-b;return Math.round(Math.max(lo,y+r*(avg-l*big)/(1-l)+gauss()*sd*Math.sqrt(r)))}
+const squeeze=(x,a,b)=>x<=a?x:Math.min(b,Math.round(a+(x-a)*.4)); // busy days happen, silly ones do not
 function play(p,m){ // m = expected PPR points this week; builds a stat line and scores it
-  const u=Math.max(.15,1+gauss()*.3),rw=RECW[S.scoring],R=Math.round;let pts,line,st;
-  if(p.pos==='QB'){const E=passE(p,m),py=Math.max(40,R(E.py*Math.max(.35,1+gauss()*.24))),pt=pois(E.pt),it=pois(.7),rest=Math.max(.4,m+1.4-E.py/25-4*E.pt),ry=Math.max(-2,R(rest*6.5*u)),rt=pois(rest*.35/6),at=Math.max(8,R(py/clamp(7.2+gauss()*.9,5.2,10))),cm=clamp(R(at*clamp((ACC[p.n]||.615+(p.id*37%40)/1000)+gauss()*.055,.4,.86)),Math.ceil(py/22),at),ca=Math.max(rt,ry>0?R(ry/5)+1:1);st={cmp:cm,att:at,py,pt,int:it,car:ca,ry,rt};
-    pts=py/25+pt*4-it*2+ry/10+rt*6;line=`${cm}/${at}, ${py} yds, ${pt} TD, ${it} INT, ${ry} rush${rt?`, ${rt} rush TD`:''}`}
+  const R=Math.round;let pts,line,st;
+  if(p.pos==='QB'){const E=styleLine(p,m),py=Math.max(40,R(E.py*Math.max(.35,1+gauss()*.24))),pt=pois(E.pt),it=pois(E.int),ca=squeeze(pois(E.car*Math.max(.3,1+gauss()*.2)),11,16),rt=Math.min(ca,pois(E.rt)),ry=ca?R(ca*E.ry/E.car+gauss()*4*Math.sqrt(ca)):0,cm=Math.max(1,R(py/clamp(E.py/28/E.acc+gauss()*1.1,8.5,15))),at=Math.max(cm+it,R(cm/clamp(E.acc+gauss()*.055,.42,.86)));st={cmp:cm,att:at,py,pt,int:it,car:ca,ry,rt}}
   else if(p.pos==='K'){const fg=pois(m*.21),xp=pois(m*.3),fa=fg+pois(.3);st={fg,fga:fa,xp};pts=fg*3+xp+(fg?pois(fg*.22):0);line=`${fg} FG, ${xp} XP`}
-  else if(p.pos==='DST'){let pa;const sk=pois(m*.33),to=pois(m*.17),td=pois(m*.016);pa=Math.max(0,R(22-(m-7)*1.6+gauss()*8));if(pa===1)pa=3;st={sk,to,dt:td,pa};pts=sk+to*2+td*6+(pa===0?10:pa<7?7:pa<14?4:pa<21?1:pa<28?0:pa<35?-1:-4);line=`${sk} sacks, ${to} takeaways${td?`, ${td} TD`:''}, ${pa} allowed`}
-  else{const sh=RECSH[p.pos],ypr=YPR[p.pos],rec=pois(m*sh*u),ry=rec?Math.max(0,R(rec*ypr*Math.max(.3,1+gauss()*.32))):0;
-    if(p.pos==='RB'){const td=pois(m*.042*Math.sqrt(u)),ru=Math.max(0,R((m-m*sh-m*sh*.75-m*.252)*10*u)),ct=rec?[...Array(td)].filter(()=>rnd()<.2).length:0,ca=Math.max(td-ct,ru?Math.max(1,R(ru/clamp(4.4+gauss()*.7,2.8,7))):0);st={car:ca,ry:ru,rt:td-ct,rec,tgt:rec+pois(rec*.28),cy:ry,ct};pts=ru/10+ry/10+rec*rw+td*6;line=`${ca} car, ${ru} yds, ${rec} rec for ${ry}${td?`, ${td} TD`:''}`}
-    else{const td=rec?Math.min(rec,pois(m*(1-sh-sh*ypr/10)/6)):0;st={rec,tgt:rec+pois(rec*.5+.4),cy:ry,ct:td};pts=ry/10+rec*rw+td*6;line=`${rec} rec, ${ry} yds${td?`, ${td} TD`:''}`}}
+  else if(p.pos==='DST'){let pa;const sk=pois(m*.33*dsty(p)[0]),to=pois(m*.17*dsty(p)[1]),td=pois(m*.016);pa=Math.max(0,R(22-(m-7)*1.6+gauss()*8));if(pa===1)pa=3;st={sk,to,dt:td,pa};pts=sk+to*2+td*6+(pa===0?10:pa<7?7:pa<14?4:pa<21?1:pa<28?0:pa<35?-1:-4);line=`${sk} sacks, ${to} takeaways${td?`, ${td} TD`:''}, ${pa} allowed`}
+  else{const x=styleLine(p,m),rb=p.pos==='RB',g=clamp(1+gauss()*.2,.4,1.5),h=clamp(1+gauss()*.2,.4,1.5);
+    const ca=rb?squeeze(Math.max(0,R(x.car*g+gauss()*Math.sqrt(x.car)*.45)),26,33):0,tg=squeeze(pois(x.tgt*h),rb?9:13,rb?13:19),rec=flips(tg,x.cr),rt=Math.min(ca,5,pois(x.rt*Math.sqrt(g))),ct=Math.min(rec,pois(x.ct*Math.sqrt(h)));
+    const ry=ca?gain(ca,x.yc,x.rl,rt*2-3,3.3):0,cy=rec?gain(rec,x.yr,x.cl,Math.max(ct*2,1),rb?4:5):0;st=rb?{car:ca,ry,rt,rec,tgt:tg,cy,ct}:{rec,tgt:tg,cy,ct}}
+  if(!line){pts=ptsOf(p,st);line=say1(p,st)}
   return[Math.round(pts*10)/10,line,st]}
 // Weeks simmed before stat lines were saved: rebuild a line for every player who scored.
 // Lines printed in the newsletter are kept as they were; the rest are drawn from the same model,
@@ -214,12 +233,12 @@ function readLine(p,l){const n=x=>{const m=l&&l.match(x);return m?+m[1]:0};
   if(p.pos==='DST')return{sk:n(/(\d+) sacks/),to:n(/(\d+) takeaways/),dt:n(/(\d+) TD/),pa:n(/(\d+) allowed/)};
   const rec=n(/(\d+) rec/);return{rec,tgt:Math.round(rec*1.5),cy:n(/(\d+) yds/),ct:n(/(\d+) TD/)}}
 function fitLine(p,v,want){const near=(s)=>Math.abs(ptsOf(p,s)-v)<.051;let best=null,bd=1e9,ok=0;
-  for(let k=0;k<(want==='big'?6000:400)&&ok<(want==='big'?1:14);k++){const m=Math.max(1.5,v/(1-(RECSH[p.pos]||0)*(1-RECW[S.scoring])))*(.7+rnd()*.7),s=play(p,m)[2],d=v-ptsOf(p,s);
+  for(let k=0;k<(want==='big'?6000:400)&&ok<(want==='big'?1:14);k++){const m=Math.max(1.5,v/(1-recSh(p)*(1-RECW[S.scoring])))*(.7+rnd()*.7),s=play(p,m)[2],d=v-ptsOf(p,s);
     if(p.pos==='QB'){s.py+=Math.round(d*25);if(s.py<s.cmp*3||s.py>s.cmp*19)continue;}
     else if(p.pos==='K')s.xp+=Math.round(d);else if(p.pos==='DST')s.sk+=Math.round(d);
     else if(p.pos==='RB'){s.ry+=Math.round(d*10);if(s.ry>0&&!s.car)s.car=1;if(s.ry>s.car*11+12)continue}
     else{s.cy+=Math.round(d*10);if(s.cy>0&&!s.rec||s.cy>s.rec*26+15)continue}
-    if(want==='big'){if(p.pos==='QB'){s.att=Math.round(s.py/(7+rnd()*2.4));s.cmp=Math.round(s.att*(.66+rnd()*.1));if(s.py<240||s.py>520||s.pt>6)continue}if(p.pos==='RB'){s.car=Math.max(s.rt,Math.round(s.ry/(4.6+rnd()*1.6)));if(s.car>36||s.ry<70||s.rec>12||s.ry>270)continue}if((p.pos==='WR'||p.pos==='TE')&&(s.rec>15||s.cy<80||s.cy>260||s.cy<s.rec*7))continue;if(p.pos==='DST'&&s.sk>8)continue}
+    if(want==='big'){if(p.pos==='QB'){s.att=Math.round(s.py/(7+rnd()*2.4));s.cmp=Math.round(s.att*(.66+rnd()*.1));if(s.py<240||s.py>520||s.pt>6)continue}if(p.pos==='RB'){s.car=Math.max(s.rt,Math.round(s.ry/(5.2+rnd()*2.4)));if(s.car>32||s.ry<70||s.rec>12||s.ry>270)continue}if((p.pos==='WR'||p.pos==='TE')&&(s.rec>15||s.cy<80||s.cy>260||s.cy<s.rec*7))continue;if(p.pos==='DST'&&s.sk>8)continue}
     if(Object.values(s).some(x=>x<0)&&!(p.pos==='QB'&&s.py>0&&s.ry<0)||s.xp>8||s.sk>11||!near(s))continue;ok++;
     let q=0;if(want&&want!=='big')for(const t in want)q+=Math.abs((s[t]||0)-want[t])/(want[t]+1);if(q<bd){bd=q;best=s}}
   if(best)return best; // nothing natural fits, so build the plainest line with those points
@@ -261,12 +280,14 @@ function playAll(w){
   for(const p of P){if(!live(p)||S.bye[team(p)]===w||outWeeks(p,w)>0)continue;const k=promo(p,w);if(!k)continue;on[p.id]=p;M[p.id]=p.ppg*S.talent[p.id]*k*matchup(p,w)*(k>1?Math.max(load(p),.8):load(p))}
   const all=Object.values(on),of=x=>all.filter(p=>x.includes(p.pos)),R=Math.round;
   for(const p of of('RB WR TE')){L[p.id]=playWeek(p,M[p.id]/S.talent[p.id],w)[2]}
-  for(const p of all)if(!'RB WR TE'.includes(p.pos)){const m=M[p.id];X[p.id]=p.pos==='QB'?{a:rnd(),b:rnd(),it:pois(.7),u:Math.max(.15,1+gauss()*.35),v:rnd(),ac:gauss()*.05}:p.pos==='K'?{fg:pois(m*.21),miss:pois(.3),long:rnd()}:{sk:pois(m*.33),fum:pois(Math.max(.12,m*.17-.72)),td:pois(m*.016)}}
+  // one quarterback can only throw for so much: when a whole receiving corps goes off at once, trim it to a real team total
+  for(const t in T){const l=of('WR TE').filter(p=>team(p)===t).map(p=>L[p.id]),c=of('RB').filter(p=>team(p)===t).reduce((a,p)=>a+L[p.id].cy,0),y=l.reduce((a,s)=>a+s.cy,0);if(y+c>300&&y>0){const f=Math.max(.6,(300+(y+c-300)*.4-c)/y);l.forEach(s=>s.cy=R(s.cy*f))}let n=l.reduce((a,s)=>a+s.ct,0);while(n>4&&rnd()<.85){const s=l.filter(s=>s.ct).sort((a,b)=>b.ct-a.ct)[0];s.ct--;n--}}
+  for(const p of all)if(!'RB WR TE'.includes(p.pos)){const m=M[p.id];X[p.id]=p.pos==='QB'?{a:rnd(),b:rnd(),it:pois(styleLine(p,m).int),u:Math.max(.2,1+gauss()*.34),z:gauss(),v:rnd(),ac:gauss()*.05}:p.pos==='K'?{fg:pois(m*.21),miss:pois(.3),long:rnd()}:{sk:pois(m*.33*dsty(p)[0]),fum:pois(Math.max(.12,(m*.17-.62)*dsty(p)[1])),td:pois(m*.016)}}
   const inv=(l,u)=>{let k=0,c=Math.exp(-l),s=c;while(u>s&&k<9){k++;c*=l/k;s+=c}return k};
   const derive=()=>{for(const t in T)T[t]=t0();
     for(const p of of('RB WR TE')){const s=L[p.id],q=T[team(p)],c=catchE(p,M[p.id]);q.rec+=s.rec;q.cy+=s.cy;q.ct+=s.ct;q.rt+=s.rt||0;q.ey+=c.cy;q.et+=c.ct}
-    for(const p of of('QB')){const q=T[team(p)],m=M[p.id],E=passE(p,m),x=X[p.id],oy=R(Math.max(0,E.py-q.ey)*(.4+1.2*x.a)),ot=inv(Math.max(0,E.pt-q.et),x.b),oc=oy||ot?Math.max(ot,1,R(oy/11)):0,py=q.cy+Math.max(oy,ot*3),pt=q.ct+ot,cmp=q.rec+oc,rest=Math.max(.4,m+1.4-Math.max(E.py,q.ey)/25-4*Math.max(E.pt,q.et)),ry=Math.max(-2,R(rest*6.5*x.u)),rt=inv(rest*.35/6,x.v);
-      L[p.id]={cmp,att:Math.max(cmp+x.it,R(cmp/clamp((ACC[p.n]||.615+(p.id*37%40)/1000)+x.ac,.45,.85))),py,pt,int:x.it,car:Math.max(rt,ry>0?R(ry/5)+1:1),ry,rt};q.pt=pt;q.rt+=rt;q.int=x.it}
+    for(const p of of('QB')){const q=T[team(p)],m=M[p.id],E=passE(p,m),x=X[p.id],oy=R(Math.max(0,E.py-q.ey)*(.4+1.2*x.a)*(q.cy>280?.5:1)),ot=inv(Math.max(0,E.pt-q.et),x.b),oc=oy||ot?Math.max(ot,1,R(oy/11)):0,py=q.cy+Math.max(oy,ot*3),pt=q.ct+ot,cmp=q.rec+oc,r0=E.ry/10+E.rt*6,over=(Math.max(E.py,q.ey)-E.py)/25+4*(Math.max(E.pt,q.et)-E.pt),k=clamp(1-over*.25/Math.max(r0,.5),.82,1),ca=squeeze(R(E.car*k*x.u),11,16),ry=ca?R(ca*E.ry/E.car+x.z*4*Math.sqrt(ca)):0,rt=Math.min(ca,inv(E.rt*k,x.v));
+      L[p.id]={cmp,att:Math.max(cmp+x.it,R(cmp/clamp(E.acc+x.ac,.45,.85))),py,pt,int:x.it,car:ca,ry,rt};q.pt=pt;q.rt+=rt;q.int=x.it}
     for(const t in T)T[t].td=(T[t].pt??T[t].ct)+T[t].rt;
     for(const p of of('K')){const q=T[team(p)],x=X[p.id];L[p.id]={fg:x.fg,fga:x.fg+x.miss,xp:Math.max(0,q.td-(x.long<.06?1:0))};q.fg=x.fg;q.xp=L[p.id].xp}
     for(const p of of('DST')){const f=(S.opp[w][team(p)]||'').slice(3),q=T[f]||t0(),x=X[p.id],to=(q.int||0)+x.fum;L[p.id]={sk:x.sk,to,dt:Math.min(x.td,Math.max(1,to)),pa:(q.td||0)*6+(q.xp??q.td??0)+(q.fg||0)*3}}};
@@ -335,4 +356,4 @@ function games4(w){if(w<=regWeeks())return S.sched[w-1];if(!S.alive)return[];let
 function standings(){const r=S.teams.map((_,t)=>({t,w:0,l:0,d:0,pf:0,pa:0,st:''}));
   S.results.forEach((g,w)=>{if(!g||w>regWeeks())return;for(const x of g)for(const[t,f,a]of[[x.a,x.sa,x.sb],[x.b,x.sb,x.sa]]){const q=r[t];q.pf+=f;q.pa+=a;const c=f>a?'W':f<a?'L':'T';c==='W'?q.w++:c==='L'?q.l++:q.d++;q.st=q.st[0]===c?c+(+q.st.slice(1)+1):c+'1'}});
   return r.sort((a,b)=>b.w+b.d/2-a.w-a.d/2||b.pf-a.pf)}
-if(typeof module!=='undefined')module.exports={usePool,playReal,setOuts,LW,teamW,get RM(){return RM},bigDay,passE,load,scored,backfill,live,team,RECW,GL,ptsOf,buildMates,interest,teamNeeds,newLeague,get S(){return S},set S(x){S=x},aiChoose,draft,teamAt,total,simWeek,best,standings,board:()=>board,rank:()=>rank,whatWouldItTake,judge,tv,freeAgents,proj,slots,rosterDuring,doTrade,regWeeks,est,strength,eff};
+if(typeof module!=='undefined')module.exports={styleLine,kind,styleOf,usePool,playReal,setOuts,LW,teamW,get RM(){return RM},bigDay,passE,load,scored,backfill,live,team,RECW,GL,ptsOf,buildMates,interest,teamNeeds,newLeague,get S(){return S},set S(x){S=x},aiChoose,draft,teamAt,total,simWeek,best,standings,board:()=>board,rank:()=>rank,whatWouldItTake,judge,tv,freeAgents,proj,slots,rosterDuring,doTrade,regWeeks,est,strength,eff};
