@@ -12,27 +12,27 @@ let S=null;
 let RM=false;const SIMP=typeof P==='undefined'?[]:[...P];let RP=null;
 const human=t=>S.mp?!!S.mp.h[t]:t===S.me;
 const LW=()=>S&&S.lw||17,teamW=(p,w)=>{let t=p.tw[0][0];for(const[a,x]of p.tw)if(x<=w)t=a;return t};
-function realPool(){if(RP)return RP;RP=REAL.rows.split('\n').map((l,id)=>{const[n,pos,t,now,pre,rs,rk,ws,out]=l.split('|'),p={id,n,pos,col:null,note:rk?'Rookie in 2026.':'',y26:null,br:'',now:+now,pre:+pre,ppg:+now,rs:rs/100,tw:t.split(',').map(x=>{const m=x.match(/^([A-Z]+)(\d*)$/);return[m[1],+m[2]||1]}),wk:ws.split(';').map(x=>x?x.split(','):null),out:{}};
-  if(out)out.split(',').forEach(x=>{const m=x.match(/^(\d+)(.*)$/);p.out[m[1]]=m[2]});Object.defineProperty(p,'nfl',{get(){return teamW(p,S?S.week:1)}});return p});
+function realPool(){if(RP)return RP;RP=REAL.rows.split('\n').map((l,id)=>{const[n,pos,t,now,pre,rs,rk,ws,out,eid]=l.split('|'),p={id,n,pos,col:null,note:rk?'Rookie in 2026.':'',y26:null,br:'',now:+now,pre:+pre,ppg:+now,rs:rs/100,tw:t.split(',').map(x=>{const m=x.match(/^([A-Z]+)(\d*)$/);return[m[1],+m[2]||1]}),wk:ws.split(';').map(x=>x?x.split(','):null),out:{},ir:{},eid:eid||''};
+  if(out)out.split(',').forEach(x=>{const m=x.match(/^(\d+)([^*]*)(\*?)$/);p.out[m[1]]=m[2];if(m[3])p.ir[m[1]]=1});Object.defineProperty(p,'nfl',{get(){return teamW(p,S?S.week:1)}});return p});
   REAL.opp=[];REAL.sched.forEach((l,i)=>{const m=REAL.opp[i+1]={};l.split(' ').forEach(g=>{const[h,a]=g.split('@');m[h]='vs '+a;m[a]='at '+h})});return RP}
 function usePool(real){RM=real;P.length=0;P.push(...(real?realPool():SIMP));for(const k in DR)delete DR[k]}
 const realPpg=()=>P.forEach(p=>p.ppg=S.brd==='pre'?p.pre:p.now);
 // who sits this week: anyone whose team plays and who has no stat line, like the inactives list that comes out before kickoff
-function setOuts(quiet){const w=S.week,was=S.inj;S.inj={};S.news=[];if(w>LW())return;for(const p of P){const o=REAL.opp[w][teamW(p,w)];if(!o||p.wk[w-1]||p.pos==='DST')continue;let g=0,b=0;for(let x=w;x<=REAL.last;x++){if(p.wk[x-1])break;if(REAL.opp[x][teamW(p,x)])g++;else b++}
+function setOuts(quiet){const w=S.week,was=S.inj;S.inj={};S.news=[];if(w>LW())return;for(const p of P){const o=REAL.opp[w][teamW(p,w)];if(!o||p.pos==='DST')continue;if(S.rt){const k=p.out[w];if(!k)continue;const n=p.ir[w]?4:1;S.inj[p.id]={k,until:w+n-1};const t=S.phase==='season'?owner(p.id):-1;if(!was[p.id]&&t>=0&&k!=='inactive')S.news.push([p.id,k,n,t]);continue}if(p.wk[w-1])continue;let g=0,b=0;for(let x=w;x<=REAL.last;x++){if(p.wk[x-1])break;if(REAL.opp[x][teamW(p,x)])g++;else b++}
     const k=p.out[w]||'inactive',n=Math.min(g,4);S.inj[p.id]={k,until:w+n-1};let l=w-1;while(l>0&&!REAL.opp[l][teamW(p,l)])l--;const t=S.phase==='season'?owner(p.id):-1;if(!was[p.id]&&l>0&&p.wk[l-1]&&t>=0&&k!=='inactive')S.news.push([p.id,k,n,t])}
   if(quiet)return;const soft=/^(illness|concussion|injured reserve|personal)/;for(const[id,k,n,t]of S.news)note(`${P[id].n} (${S.teams[t].name}) ${soft.test(k)?`is out (${k})`:`hurt his ${k}`}, out ${n>3?'4 or more weeks':n+' week'+(n>1?'s':'')}`,t===S.me)}
 function playReal(w){const on={},L={},X={};for(const p of P){const l=p.wk[w-1];if(!l||!REAL.opp[w][teamW(p,w)])continue;on[p.id]=p;const s=L[p.id]={};GL[p.pos].forEach((k,i)=>s[k]=+l[i]);X[p.id]=+l[GL[p.pos].length]/10}
   return{on,L,M:{},derive(){},pts:p=>Math.round((ptsOf(p,L[p.id])+X[p.id])*10)/10}}
 const SLOTS=['QB','RB','RB','WR','WR','TE','FLEX','FLEX','DST','K'],slots=()=>SLOTS;
 const fits=(slot,pos)=>slot===pos||(slot==='FLEX'&&(pos==='RB'||pos==='WR'||pos==='TE'));
-const regWeeks=()=>LW()-PRNDS[PLAYOFF(S.n)];
+const regWeeks=()=>S.nopo?LW():LW()-PRNDS[PLAYOFF(S.n)];
 const team=p=>p.nfl||S.land[p.id];
 const RECW={PPR:1,Half:.5,Standard:0},RECSH={RB:.19,WR:.35,TE:.38},YPR={RB:7.5,WR:12.5,TE:10.3};
 const scored=(p,m)=>RM?m*(1-p.rs*(1-RECW[S.scoring])):m*(1-(RECSH[p.pos]||0)*(1-RECW[S.scoring]));
 
 const passE=(p,m)=>{const mo=MOB[p.n]||.15;return{py:Math.max(90,130+6*m-20*mo),pt:Math.max(.5,.25+.075*m-.15*mo)}};
 const catchE=(p,m)=>{const s=RECSH[p.pos],y=YPR[p.pos];return{cy:m*s*y,ct:p.pos==='RB'?m*.0084:m*(1-s-s*y/10)/6}};
-const live=p=>!(p.gone&&S.y>=2)&&p.id<(S.np||436); // players added later join new leagues only
+const live=p=>RM?true:!(p.gone&&S.y>=2)&&p.id<(S.np||436); // players added later join new leagues only
 let mates={};
 function buildMates(){mates={};if(RM){use={};return}for(const p of P){if(!live(p))continue;const k=team(p)+p.pos;(mates[k]=mates[k]||[]).push(p)}for(const k in mates)mates[k].sort((a,b)=>b.ppg-a.ppg);
   // one quarterback can only feed so many: past a team's top four pass catchers, workloads shrink to fit his yards
@@ -42,7 +42,7 @@ const depth=p=>RM?0:mates[team(p)+p.pos].indexOf(p);
 
 function newLeague(o){
   S={v:2,y:2,fit:1,np:P.length,n:o.n,scoring:o.scoring,kd:true,tot:{},issues:[],clock:o.clock,phase:'draft',week:1,picks:[],land:{},talent:{},inj:{},pts:{},lines:{},results:[],log:[],offers:[],queue:[],lineup:[],rounds:ROUNDS(o.n),me:o.team};
-  if(RM){S.rm=1;S.lw=REAL.last;S.brd=o.brd==='pre'?'pre':'now';realPpg()}
+  if(RM){S.rm=1;S.lw=Math.min(17,REAL.last);if(o.rt&&nextWk()){S.rt=1;S.w0=nextWk();S.lw=REAL.end;if(S.lw-S.w0<8)S.nopo=1}S.brd=o.brd==='pre'&&!S.rt?'pre':'now';realPpg()}
   S.teams=[...Array(o.n)].map((_,i)=>({name:i===o.team?o.name||NAMES[i]:NAMES[i],roster:[],style:rnd()}));
   const others=shuffle([...Array(o.n).keys()].filter(i=>i!==o.team));others.splice(o.slot,0,o.team);S.order=others;
   // 2027 rookies land somewhere believable: quarterbacks go to teams that need one
@@ -125,7 +125,7 @@ function aiChoose(t){
 function autoMine(){const tk=taken();for(const q of S.queue){if(!tk.has(q)&&canDraft(P[q]))return P[q]}return aiChoose(S.me)}
 function draft(p){S.picks.push(p.id);S.queue=S.queue.filter(q=>q!==p.id);if(S.picks.length>=total())startSeason()}
 function undoPick(){let k=S.picks.length-1;while(k>=0&&teamAt(k)!==S.me)k--;if(k>=0)S.picks.length=k}
-function startSeason(){S.teams.forEach((t,i)=>t.roster=rosterDuring(i).map(p=>p.id));S.phase='season';S.week=1;if(RM)setOuts();if(S.mp){S.hl={};for(const t in S.mp.h)S.hl[t]=best(S.teams[t].roster)}S.lineup=S.me>=0?best(S.teams[S.me].roster):[];S.grades=S.teams.map((t,i)=>[i,strength(t.roster)]).sort((a,b)=>b[1]-a[1]).map(x=>x[0]);makeOffer()}
+function startSeason(){S.teams.forEach((t,i)=>t.roster=rosterDuring(i).map(p=>p.id));S.phase='season';S.week=1;if(S.rt){S.week=S.w0=nextWk()||S.w0;rebuild()}else if(RM)setOuts();if(S.mp){S.hl={};for(const t in S.mp.h)S.hl[t]=best(S.teams[t].roster)}S.lineup=S.me>=0?best(S.teams[S.me].roster):[];S.grades=S.teams.map((t,i)=>[i,strength(t.roster)]).sort((a,b)=>b[1]-a[1]).map(x=>x[0]);makeOffer()}
 
 /* ---- rosters ---- */
 function best(ids,val=p=>proj(p)+est(p)*.001){ // best lineup; returns ids by slot, null if empty
@@ -167,7 +167,7 @@ function judge(t,gets,gives){const r=S.teams[t].roster,after=r.filter(i=>!gives.
   // near-even value gets it done; what moves the price is their needs, their lineup and a little personality
   const lg=clamp((strength(after)-strength(r))*2,-10,4);
   return effFor(t,gets,1.08,.9)+lg-effFor(t,gives,1.08,.97)*(.99+S.teams[t].style*.05)-Math.max(0,after.length-S.rounds)*2}
-const deadline=()=>S.phase==='season'&&S.week>(RM?9:11);
+const deadline=()=>S.phase==='season'&&!S.nopo&&S.week>(RM?9:11);
 function whatWouldItTake(t,want,base=[]){ // cheapest package from my roster the AI would accept
   const mine=S.teams[S.me].roster.filter(i=>!base.includes(i)),ok=[];const tryIt=g=>{const all=base.concat(g);if(judge(t,all,want)>=0)ok.push([eff(all)+all.length*3-(strength(S.teams[S.me].roster.filter(i=>!all.includes(i)).concat(want))-strength(S.teams[S.me].roster))*3,all])};
   mine.forEach(a=>tryIt([a]));for(let i=0;i<mine.length;i++)for(let j=i+1;j<mine.length;j++)tryIt([mine[i],mine[j]]);
@@ -276,11 +276,11 @@ function playAll(w){
 function bigDay(W,ids){const c=ids.map(i=>P[i]).filter(p=>p&&W.on[p.id]&&(p.pos==='RB'||p.pos==='WR')),wt=c.map(p=>Math.pow(est(p),3));if(!c.length)return false;let r=rnd()*wt.reduce((a,b)=>a+b,0),k=0;while(k<c.length-1&&(r-=wt[k])>0)k++;
   const p=c[k],v=Math.round((60.2+rnd()*rnd()*11)*10)/10,td=s=>s.ct+(s.rt||0);let b=null;for(let q=0;q<40;q++){const s=fitLine(p,v,'big');if(!b||td(s)<td(b))b=s;if(td(b)<=4)break}W.L[p.id]=b;S.bx={w:S.week,i:p.id};W.derive();return true}
 function simWeek(){
-  const w=S.week,sl=slots();S.news=[];aiMoves();fixLineup();
+  const w=S.week,sl=slots();S.news=[];if(!S.rt)aiMoves();fixLineup();
   // friends who forget: empty spots and players who are out get the best healthy bench player
   const fill=(l,r)=>{l=slots().map((_,i)=>r.includes((l||[])[i])?l[i]:null);l.forEach((x,i)=>{if(x!=null&&proj(P[x])>=.5)return;const c=r.map(j=>P[j]).filter(p=>!l.includes(p.id)&&fits(slots()[i],p.pos)&&proj(p)>=.5).sort((a,b)=>proj(b)-proj(a))[0];if(c)l[i]=c.id});return l};
   if(S.mp&&S.me>=0)S.hl[S.me]=[...S.lineup];
-  const lus=S.teams.map((t,i)=>S.mp&&human(i)?fill(S.hl[i],t.roster):i===S.me?[...S.lineup]:best(t.roster));
+  const lus=S.teams.map((t,i)=>S.mp&&human(i)?fill(S.hl[i],t.roster):S.rt&&i===S.me?fill(S.lineup,t.roster):i===S.me?[...S.lineup]:best(t.roster));
   const ex=ids=>ids.map(i=>i==null?0:+proj(P[i],w).toFixed(1)),bn=t=>S.teams[t].roster.filter(i=>!lus[t].includes(i)),before={};S.teams.forEach((_,t)=>before[t]=[ex(lus[t]),bn(t),ex(bn(t))]);
   S.pj=S.pj||{};for(const p of P)if(live(p))(S.pj[p.id]=S.pj[p.id]||[])[w]=+proj(p,w).toFixed(1);
   S.lines={};const W=RM?playReal(w):playAll(w);const big=S.big;delete S.big;delete S.once;if(big&&bigDay(W,lus[S.me]))big();
@@ -293,7 +293,9 @@ function simWeek(){
     if(rnd()<{QB:.022,RB:.05,WR:.038,TE:.036}[p.pos]){const h=pickOf(HURT);if(h[1]>9&&rnd()<.5)continue;S.inj[p.id]={k:h[0],until:w+h[1]};const o=owner(p.id);if(o>=0&&tv(p)>9||o===S.me)S.news.push([p.id,h[0],h[1],o])}}
   for(const[id,k,n,o]of S.news)note(`${P[id].n} (${S.teams[o]?S.teams[o].name:'free agent'}) hurt his ${k==='ACL'?'knee, torn ACL':k==='concussion'?'head, concussion':k}, out ${n>9?'for the season':n+' week'+(n>1?'s':'')}`,o===S.me);
   S.week++;if(RM)setOuts();if(S.mp){S.mp.rd={};for(const t in S.mp.h)S.hl[t]=best(S.teams[t].roster)}
-  if(w===regWeeks()){S.seeds=standings().map(r=>r.t).slice(0,PLAYOFF(S.n));S.alive=[...S.seeds]}
+  if(S.rt&&w<LW())aiMoves();
+  if(S.nopo){if(w>=LW()){S.champ=standings()[0].t;S.phase='done';note(`${S.teams[S.champ].name} finished in first place`,S.champ===S.me)}}
+  else if(w===regWeeks()){S.seeds=standings().map(r=>r.t).slice(0,PLAYOFF(S.n));S.alive=[...S.seeds]}
   else if(w>regWeeks()){for(const r of S.results[w]){const L=r.sa>r.sb?r.b:r.a;S.alive=S.alive.filter(t=>t!==L)}if(S.alive.length===1){S.champ=S.alive[0];S.phase='done';note(`${S.teams[S.champ].name} won the championship`,S.champ===S.me)}}
   writeIssue(w);if(S.phase==='season')makeOffer();
 }
