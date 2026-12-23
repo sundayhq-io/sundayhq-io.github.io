@@ -29,7 +29,7 @@ function awardScan(C,o={}){ // reads the whole current league, so nothing is mis
   const put=(m,v,s)=>{if(v==null||!isFinite(v))return;const less=LESS.has(m);if(C.m[m]==null||(less?v<C.m[m]:v>C.m[m]))C.m[m]=+v.toFixed(2);for(const a of AW)if(a.m===m&&!C.got[a.id]&&(less?v<a.goal:v>=a.goal))give(a.id,s)};
   if(o.flag)give(o.flag,o.note);
   if(S&&S.phase!=='draft'){
-    const me=S.me,G=myGames(),pt=(i,w)=>(S.pts[i]||[])[w],T=t=>S.teams[t].name,R=regWeeks(),N=i=>P[i].n,wn=w=>w>R?(w===17?'Championship':'Playoffs, week '+w):'Week '+w;let run=0;
+    const me=S.me,G=myGames(),pt=(i,w)=>(S.pts[i]||[])[w],T=t=>S.teams[t].name,R=regWeeks(),N=i=>P[i].n,wn=w=>w>R?(w===LW()?'Championship':'Playoffs, week '+w):'Week '+w;let run=0;
     give('draft',`${S.n}-team ${S.scoring} league`);if(S.rs)give('rand',`Slot ${S.order.indexOf(me)+1} of ${S.n}`);
     if((S.fa||[]).length)give('add',N(S.fa[0]));if(S.tr)give('trade',S.trs||'');put('deals',S.tr||0,`${S.tr} trades in a ${S.n}-team league`);
     for(const g of G){const won=g.s>g.os,k=`${wn(g.w)}, ${won?'beat':g.s<g.os?'lost to':'tied'} ${T(g.o)} ${g.s.toFixed(1)} to ${g.os.toFixed(1)}`,L=g.l.filter(i=>i!=null),val=i=>g.xx||i===g.xi?0:pt(i,g.w)||0,at=i=>`${N(i)}, ${val(i).toFixed(1)} in ${wn(g.w).replace(/^W/,'w')}`;
@@ -45,7 +45,7 @@ function awardScan(C,o={}){ // reads the whole current league, so nothing is mis
       if(g.s<g.os&&(S.gv||[]).some(v=>v.t===g.o&&v.w<=g.w&&g.ol.includes(v.i)))give('rev',`${N(S.gv.find(v=>v.t===g.o&&v.w<=g.w&&g.ol.includes(v.i)).i)}, ${k}`)}
     S.awk=G.length?G[G.length-1].w:0;
     if(S.seeds){const st=standings(),r=st.findIndex(x=>x.t===me),row=st[r],rec=`${row.w}-${row.l} in a ${S.n}-team league`;if(row.w>row.l)give('wrec',rec);if(row.l<=2)give('perfect',rec);if(S.seeds.includes(me))give('play',rec);if(r===0)give('seed',rec);if(r===S.n-1)give('rock',rec)}
-    if(S.phase==='done'&&!C.past.some(x=>x.id===S.lid)){const F=seasonFacts(),st=F.st;C.past.push({id:S.lid,t:Date.now(),n:S.n,sc:S.scoring,sl:S.order.indexOf(me)+1,nm:T(me),w:F.row.w,l:F.row.l,d:F.row.d||0,rk:F.rank,end:F.end,ch:T(S.champ),tot:Math.round(F.tot),hi:[F.by[0].s,F.by[0].w],hit:[N(F.hit.i),F.hit.v],mvp:[N(F.mvp[0].i),+F.mvp[0].v.toFixed(1)],ty:F.type.n,ros:S.teams[me].roster.filter(i=>S.tot[i]).sort((a,b)=>S.tot[b].fp-S.tot[a].fp).map(i=>[N(i),P[i].pos,team(P[i]),S.tot[i].fp]),top:st.slice(0,8).map(x=>[T(x.t),x.w,x.l])});
+    if(S.phase==='done'&&!C.past.some(x=>x.id===S.lid)){const F=seasonFacts(),st=F.st;C.past.push({id:S.lid,md:RM?1:0,t:Date.now(),n:S.n,sc:S.scoring,sl:S.order.indexOf(me)+1,nm:T(me),w:F.row.w,l:F.row.l,d:F.row.d||0,rk:F.rank,end:F.end,ch:T(S.champ),tot:Math.round(F.tot),hi:[F.by[0].s,F.by[0].w],hit:[N(F.hit.i),F.hit.v],mvp:[N(F.mvp[0].i),+F.mvp[0].v.toFixed(1)],ty:F.type.n,ros:S.teams[me].roster.filter(i=>S.tot[i]).sort((a,b)=>S.tot[b].fp-S.tot[a].fp).map(i=>[N(i),P[i].pos,team(P[i]),S.tot[i].fp]),top:st.slice(0,8).map(x=>[T(x.t),x.w,x.l])});
       const lg=`${S.n}-team ${S.scoring} league`;give('fin',lg);put('done',C.past.length,`${C.past.length} leagues finished`);put('fmt',new Set(C.past.map(x=>x.sc)).size,'All three finished');if(F.steal&&S.tot[F.steal.p.id])put('steal',F.steal.as-F.steal.end,`${F.steal.p.n}, ${F.steal.p.pos}${F.steal.as} to ${F.steal.p.pos}${F.steal.end}`);
       let rw=0,mr=0;for(const x of C.past){rw=x.end==='champ'?rw+1:0;mr=Math.max(mr,rw)}put('row',mr,'Two straight titles');
       if(S.champ===me){give('champ',lg);if(G.slice(0,4).filter(g=>g.s<g.os).length>=3)give('worst',lg);if(S.order.indexOf(me)===S.n-1)give('last',lg);if(S.n>=20)give('deep',lg);if(!S.tr)give('home',lg);if(S.n===32)give('king',lg)}
@@ -61,7 +61,7 @@ function awProg(a,C){if(C.got[a.id])return[1,'Done'];const v=C.m[a.m],has=S&&S.p
     return[Math.max(0,Math.min(.99,(v||0)/a.goal)),cnt?`${Math.max(0,Math.round(v||0))} of ${a.goal} ${cnt}`:`Best: ${f(v||0)} of ${a.goal}`]}
   if(!has||S.phase==='done')return[0,'Not yet'];
   const G=myGames(),w=G.filter(g=>g.s>g.os).length,l=G.filter(g=>g.s<g.os).length,R=regWeeks();
-  if(a.id==='fin')return[(S.week-1)/17,`Week ${S.week-1} of 17`];if(a.id==='wrec'&&!S.seeds){const need=Math.floor(R/2)+1;return[Math.min(.99,w/need),`${w} of ${need} wins`]}
+  if(a.id==='fin')return[(S.week-1)/LW(),`Week ${S.week-1} of ${LW()}`];if(a.id==='wrec'&&!S.seeds){const need=Math.floor(R/2)+1;return[Math.min(.99,w/need),`${w} of ${need} wins`]}
   if(a.id==='perfect'&&G.length&&!S.seeds)return l>2?[0,'Not this season']:[w/R,`${w}-${l} so far`];
   if((a.id==='play'||a.id==='seed')&&!S.seeds&&G.length){const r=standings().findIndex(x=>x.t===S.me)+1,c=a.id==='seed'?1:PLAYOFF(S.n);return[Math.min(.95,c/r*(S.week-1)/R),`${r}${r%100>10&&r%100<14?'th':['th','st','nd','rd'][r%10]||'th'} now${a.id==='play'?`, top ${c} make it`:''}`]}
   if(a.id==='worst'&&G.length){const x=G.slice(0,4),b=x.filter(g=>g.s<g.os).length;return b>=3?[.4,'Rough start done. Now win it all']:x.length-b>1?[0,'Not this season']:[b*.1,`${x.length-b}-${b} so far`]};

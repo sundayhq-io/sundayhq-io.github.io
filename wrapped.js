@@ -20,7 +20,7 @@ function seasonFacts(){
   const f={me,g,reg,tot,avg,by,won,st,row,rank:st.indexOf(row)+1,pfRank:[...st].sort((a,b)=>b.pf-a.pf).indexOf(row)+1,hit:hits[0],mvp,low,goat,worstBench,lost:sum(bench,b=>b.lost),exp,luck:row.w+(row.d||0)/2-exp,steal,bust,sd,
     close:[...g].sort((a,b)=>Math.abs(a.s-a.os)-Math.abs(b.s-b.os))[0],nail:g.filter(x=>Math.abs(x.s-x.os)<10).length,shoot:[...g].sort((a,b)=>b.s+b.os-a.s-a.os)[0],
     rout:[...won].sort((a,b)=>b.s-b.os-a.s+a.os)[0],trades:mine.filter(l=>l.x.startsWith('Trade')).length,adds:mine.filter(l=>l.x.includes(' added ')).length,rb:share(['RB']),air:share(['WR','TE']),qb:share(['QB'])};
-  const last=g[g.length-1];f.end=S.champ===me?'champ':last&&last.w===17&&last.s<last.os&&S.seeds.includes(me)?'final':S.seeds&&S.seeds.includes(me)?'out':'missed';f.last=last;
+  const last=g[g.length-1];f.end=S.champ===me?'champ':last&&last.w===LW()&&last.s<last.os&&S.seeds.includes(me)?'final':S.seeds&&S.seeds.includes(me)?'out':'missed';f.last=last;
   f.type=identity(f);return f}
 
 const TYPES=['The Juggernaut','The Heart Attack','The Roller Coaster','The Metronome','The Wheeler Dealer','The Waiver Wizard','The Unlucky Genius','The Lucky Charm','The Ground Pounder','The Air Raider','The One-Man Show','The Next Year Guy'];

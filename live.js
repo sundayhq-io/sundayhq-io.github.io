@@ -1,8 +1,10 @@
+const globalTeam=p=>team(p);
 // Live matchup: turns a finished week into play-by-play that adds up to the real scores, then plays it back.
 // gamePlan() is pure data (no page code). runLive() draws it.
 const WINS=[['Thursday night',0,.11],['Sunday early games',.13,.42],['Sunday late games',.44,.66],['Sunday night',.68,.82],['Monday night',.84,1]];
 const phi=z=>{const t=1/(1+.2316419*Math.abs(z)),q=.3989423*Math.exp(-z*z/2)*t*(.3193815+t*(-.3565638+t*(1.781478+t*(-1.821256+t*1.330274))));return z>0?1-q:q};
 function gamePlan(w,pre){
+  const team=RM?p=>teamW(p,w):globalTeam;
   const g=S.results[w].find(x=>x.a===S.me||x.b===S.me),mine=g.a===S.me,L=[mine?g.la:g.lb,mine?g.lb:g.la],opp=mine?g.b:g.a,fin=mine?[g.sa,g.sb]:[g.sb,g.sa],side={};
   L.forEach((l,s)=>l.forEach(i=>{if(i!=null)side[i]=s}));
   let sd=w*7919+L[0].reduce((a,i)=>a*31+(i||0)|0,7);const R=()=>{sd=sd+0x6D2B79F5|0;let t=Math.imul(sd^sd>>>15,1|sd);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296},pick=a=>a[Math.floor(R()*a.length)];
@@ -13,7 +15,7 @@ function gamePlan(w,pre){
     const c=o.filter(x=>x.y>0);for(let i=0;i<td;i++){const f=(c.length?c:o).filter(x=>!x.td);const x=f.length?pick(f):null;if(x)x.td=1}return o};
   const ev=[],rw=RECW[S.scoring],add=(t,e)=>{const[,a,b]=WINS[of(t)];e.t=a+(b-a)*(.02+.96*(e.u??R()));e.win=of(t);ev.push(e);return e},ben=(id,pts)=>side[id]==null?[]:[{id,side:side[id],pts}];
   const teams=[...new Set(Object.keys(side).map(i=>team(P[i])))],ints={};
-  for(const t of teams){const m=P.filter(p=>live(p)&&team(p)===t&&line(p.id)),q=m.find(p=>p.pos==='QB'),ql=q&&line(q.id),B=ql?{c:ql.cmp,y:ql.py,t:ql.pt}:null,qs=q&&side[q.id]!=null;
+  for(const t of teams){const m=P.filter(p=>live(p)&&team(p)===t&&line(p.id)),q=m.filter(p=>p.pos==='QB').sort((a,b)=>RM?line(b.id).att-line(a.id).att:0)[0],ql=q&&line(q.id),B=ql?{c:ql.cmp,y:ql.py,t:ql.pt}:null,qs=q&&side[q.id]!=null;
     const all=m.filter(p=>'RB WR TE'.includes(p.pos)).map(p=>line(p.id)),even=ql&&all.reduce((a,x)=>a+x.cy,0)<=ql.py&&all.reduce((a,x)=>a+x.ct,0)<=ql.pt&&all.reduce((a,x)=>a+x.rec,0)<=ql.cmp;const rc=m.filter(p=>'RB WR TE'.includes(p.pos)&&(qs||side[p.id]!=null)).sort((a,b)=>(side[a.id]==null)-(side[b.id]==null)),cs=[];
     for(const p of rc){const l=line(p.id);for(const c of split(l.rec,l.cy,l.ct))cs.push({p,...c})}
     for(const c of cs){const ok=B&&B.c>0&&c.y<=B.y&&c.td<=B.t&&(B.c>1||(B.y===c.y&&B.t===c.td))&&B.t-c.td<=B.c-1&&(even||B.y-c.y<=(B.c-1)*24+30);if(ok){B.c--;B.y-=c.y;B.t-=c.td}else if(side[c.p.id]==null)continue;
@@ -22,7 +24,7 @@ function gamePlan(w,pre){
       for(let i=0;i<ql.int;i++)(ints[t]=ints[t]||[]).push(add(t,{k:'int',qb:q.id,nfl:t,ben:ben(q.id,-2)}))}
     for(const p of m)if(side[p.id]!=null&&line(p.id).car!=null){const l=line(p.id);for(const c of split(l.car,l.ry,l.rt))add(t,{k:'rush',y:c.y,td:c.td,rc:p.id,nfl:t,ben:ben(p.id,c.y/10+c.td*6)})}}
   for(const i in side){const p=P[i],l=line(i),t=team(p),id=+i;if(!l)continue;
-    if(p.pos==='K'){const tot=S.pts[i][w],ex=Math.max(0,tot-l.fg*3-l.xp);for(let k=0;k<l.fg;k++){const b=Math.floor(ex/l.fg)+(k<ex%l.fg?1:0);add(t,{k:'fg',y:b?50+Math.floor(R()*7):22+Math.floor(R()*27),rc:id,ben:ben(id,3+b)})}for(let k=0;k<l.xp;k++)add(t,{k:'xp',rc:id,ben:ben(id,1)})}
+    if(p.pos==='K'){const far=RM?((p.wk[w-1]||[])[4]||'').split('.').map(Number):[],tot=S.pts[i][w],ex=Math.max(0,tot-l.fg*3-l.xp);for(let k=0;k<l.fg;k++){const b=RM&&far[k]?(far[k]>=50?2:far[k]>=40?1:0):Math.floor(ex/l.fg)+(k<ex%l.fg?1:0);add(t,{k:'fg',y:far[k]||(b?50+Math.floor(R()*7):22+Math.floor(R()*27)),rc:id,ben:ben(id,3+b)})}for(let k=0;k<l.xp;k++)add(t,{k:'xp',rc:id,ben:ben(id,1)})}
     if(p.pos==='DST'){const foe=(S.opp[w][t]||'').slice(3),q=[...(ints[foe]||[])].filter(e=>!e.dst),fq=P.find(p=>live(p)&&p.pos==='QB'&&team(p)===foe&&line(p.id));let td=l.dt,oi=fq&&side[fq.id]==null?line(fq.id).int:0;
       for(let k=0;k<l.to;k++){const e=q.shift(),d=td>0?1:0;td-=d;if(e){e.dst=id;e.td=d;e.ben.push(...ben(id,2+d*6))}else if(oi-->0)add(t,{k:'int',qb:fq.id,dst:id,td:d,nfl:foe,ben:ben(id,2+d*6)});else add(t,{k:'fum',dst:id,td:d,nfl:t,foe,ben:ben(id,2+d*6)})}
       for(;td>0;td--)add(t,{k:'ret',dst:id,td:1,nfl:t,foe,ben:ben(id,6)});
@@ -72,6 +74,7 @@ function ballAt(o,t){let s=o.ball[0];for(const b of o.ball)if(t>=b.a)s=b;if(s.ma
 
 /* ---- playback ---- */
 function runLive(plan,H,done){
+  const team=RM?p=>teamW(p,plan.w):globalTeam;
   const el=document.getElementById('live'),q=s=>el.querySelector(s),{esc,f1,tav,av}=H,still=matchMedia('(prefers-reduced-motion:reduce)').matches;
   let speed=H.speed||1,only=H.only||'all',paused=false,skip=false,over=false,cut=false,i=0;const ev=plan.ev,name=t=>esc(S.teams[t].name);
   const board=s=>`<aside class="ls ${s?'th':'me'}"><h3>${name(s?plan.opp:S.me)}</h3>${plan.L[s].map((i,k)=>i==null?'':`<div class="lp" data-p="${i}">${av(P[i])}<span><b>${esc(P[i].pos==='DST'?NFL[P[i].nfl]:P[i].n)}</b><small></small></span><span class="pv"><strong>0.0</strong><span class="lpj"></span></span></div>`).join('')}</aside>`;
@@ -107,7 +110,7 @@ function runLive(plan,H,done){
   const said=e=>{const Y=e.y+'-yard ';if(e.k==='pass'){const via=e.route?` on ${SPOT[e.route]}`:'';if(e.rc!=null&&e.ben.some(b=>b.id===e.rc))return[e.rc,`${Y}${e.td?'touchdown ':''}catch${via}${e.qb!=null?` from ${nm(e.qb)}`:''}`];return[e.qb,`${Y}${e.td?'touchdown ':''}pass${e.rc!=null?` to ${nm(e.rc)}`:''}${via}`]}
     if(e.k==='rush')return[e.rc,`${Y}${e.td?'touchdown ':''}run`];if(e.k==='int')return e.dst!=null&&(e.td||!e.ben.some(b=>b.id===e.qb))?[e.dst,`Interception${e.td?' returned for a touchdown':''}${e.qb!=null?`, thrown by ${nm(e.qb)}`:''}`]:[e.qb,'Threw an interception'];
     if(e.k==='fum')return[e.dst,e.td?'Fumble returned for a touchdown':'Forced and recovered a fumble'];if(e.k==='ret')return[e.dst,'Kick return touchdown'];
-    return[e.ben[0]?.id,{fg:`${e.y}-yard field goal`,xp:'Extra point',sack:'Sack',pa:'Gave up points',pa0:'Shutout bonus to start',adj:'Stat correction'}[e.k]]};
+    return[e.ben[0]?.id,{fg:`${e.y}-yard field goal`,xp:'Extra point',sack:'Sack',pa:'Gave up points',pa0:'Shutout bonus to start',adj:RM?'Fumbles, 2-point plays and other yards':'Stat correction'}[e.k]]};
   const sg=x=>(x>=0?'+':'−')+f1(Math.abs(x));
   const feed=e=>{if(!e.ben.length||['adj','pa','pa0'].includes(e.k))return;const[id,x]=said(e),me=e.ben[0].side===0,p=e.ben.reduce((a,b)=>a+(b.side===e.ben[0].side?b.pts:0),0),d=document.createElement('p');d.className=(me?'me':'')+(e.big?' bp':'');d.innerHTML=`<span>${esc(nm(id))}<small>${esc(x)}</small></span><b>${sg(p)}</b>`;q('#lfeed').prepend(d);if(!still){const h=d.offsetHeight;d.animate([{height:0,opacity:0,marginBottom:0,paddingTop:0,paddingBottom:0},{height:h+'px',opacity:1}],{duration:260/Math.sqrt(speed),easing:'cubic-bezier(.22,.8,.24,1)'})}while(q('#lfeed').children.length>14)q('#lfeed').lastChild.remove()};
   async function bubble(e){
