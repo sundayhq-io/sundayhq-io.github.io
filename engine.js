@@ -1,0 +1,316 @@
+// League engine: draft logic, weekly simulation, waivers, trades, playoffs. No page code here.
+if(typeof require!=='undefined'&&typeof P==='undefined')Object.assign(globalThis,require('./players.js'));
+const rnd=Math.random,gauss=()=>Math.sqrt(-2*Math.log(1-rnd()))*Math.cos(6.28318*rnd()),clamp=(x,a,b)=>Math.max(a,Math.min(b,x)),pickOf=a=>a[Math.floor(rnd()*a.length)];
+const pois=m=>{let l=Math.exp(-m),k=0,p=1;do{k++;p*=rnd()}while(p>l);return k-1};
+const shuffle=a=>{a=[...a];for(let i=a.length;i-->1;){const j=Math.floor(rnd()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
+const NAMES=['Fourth and Wrong','Blitz Biscuits','Gravel Road Gang','Midnight Audibles','Couch Coordinators','Turf Burn','Hail Marias','Iron Possums','Pocket Presents','Sunday Scaries','The Long Snappers','Brass Pigeons','Two Minute Warning','Bye Week Bandits','Muffed Punts','River City Rams Up','Gas Station Sushi','Encroachment','Tackling Dummies','Lucky Laces','Neutral Zone','Waiver Wolves','Icy Kickers','Victory Formation','Porch Lights','Snow Game','Backyard Legends','Chain Movers','Red Zone Raccoons','Flea Flickers','Prevent Offense','Garbage Time'];
+const ROUNDS=n=>n<=12?16:n<=16?15:n<=20?14:n<=26?13:12;
+const PLAYOFF=n=>n<=8?4:n<=12?6:n<=20?8:16;
+const PRNDS={4:2,6:3,8:3,16:4};
+let S=null;
+const SLOTS=['QB','RB','RB','WR','WR','TE','FLEX','FLEX','DST','K'],slots=()=>SLOTS;
+const fits=(slot,pos)=>slot===pos||(slot==='FLEX'&&(pos==='RB'||pos==='WR'||pos==='TE'));
+const regWeeks=()=>17-PRNDS[PLAYOFF(S.n)];
+const team=p=>p.nfl||S.land[p.id];
+const RECW={PPR:1,Half:.5,Standard:0},RECSH={RB:.19,WR:.35,TE:.38},YPR={RB:7.5,WR:12.5,TE:10.3};
+const scored=(p,m)=>m*(1-(RECSH[p.pos]||0)*(1-RECW[S.scoring]));
+
+const passE=(p,m)=>{const mo=MOB[p.n]||.15;return{py:Math.max(90,130+6*m-20*mo),pt:Math.max(.5,.25+.075*m-.15*mo)}};
+const catchE=(p,m)=>{const s=RECSH[p.pos],y=YPR[p.pos];return{cy:m*s*y,ct:p.pos==='RB'?m*.0084:m*(1-s-s*y/10)/6}};
+const live=p=>!(p.gone&&S.y>=2)&&p.id<(S.np||436); // players added later join new leagues only
+let mates={};
+function buildMates(){mates={};for(const p of P){if(!live(p))continue;const k=team(p)+p.pos;(mates[k]=mates[k]||[]).push(p)}for(const k in mates)mates[k].sort((a,b)=>b.ppg-a.ppg);
+  // one quarterback can only feed so many: past a team's top four pass catchers, workloads shrink to fit his yards
+  use={};if(S.fit)for(const t in NFL){const q=(mates[t+'QB']||[])[0];if(!q)continue;const l=['RB','WR','TE'].flatMap(x=>mates[t+x]||[]).map(p=>[p,catchE(p,p.ppg).cy]).sort((a,b)=>b[1]-a[1]),B=passE(q,q.ppg).py,top=l.slice(0,4).reduce((a,x)=>a+x[1],0),rest=l.slice(4).reduce((a,x)=>a+x[1],0),f=clamp((B-top)/(rest||1),.5,1);l.slice(4).forEach(([p])=>{use[p.id]=p.pos==='RB'?1-(1-f)*.35:f})}}
+let use={};const load=p=>use[p.id]??1;
+const depth=p=>mates[team(p)+p.pos].indexOf(p);
+
+function newLeague(o){
+  S={v:2,y:2,fit:1,np:P.length,n:o.n,scoring:o.scoring,kd:true,tot:{},issues:[],clock:o.clock,phase:'draft',week:1,picks:[],land:{},talent:{},inj:{},pts:{},lines:{},results:[],log:[],offers:[],queue:[],lineup:[],rounds:ROUNDS(o.n),me:o.team};
+  S.teams=[...Array(o.n)].map((_,i)=>({name:i===o.team?o.name||NAMES[i]:NAMES[i],roster:[],style:rnd()}));
+  const others=shuffle([...Array(o.n).keys()].filter(i=>i!==o.team));others.splice(o.slot,0,o.team);S.order=others;
+  // 2027 rookies land somewhere believable: quarterbacks go to teams that need one
+  const qb=shuffle(['NYJ','ARI','PIT','CLE','MIA','MIN','SEA','LAR','ATL','NO','IND','NYG']),all=shuffle(Object.keys(NFL));let q=0,k=0;
+  for(const p of P)if(p.col&&live(p))S.land[p.id]=p.pos==='QB'?qb[q++]:all[k++%32];
+  buildMates();
+  // breakout picks carry a real chance to pop, and some still miss
+  for(const p of P)S.talent[p.id]=+clamp(1+gauss()*(p.pos==='K'||p.pos==='DST'?.1:p.col?.24:.15)+(p.br?(rnd()<.4?.24:-.05):0),p.col?.6:.74,1.6).toFixed(3);
+  // byes in weeks 5-14, then random NFL pairings each week
+  S.bye={};let t=shuffle(Object.keys(NFL));[4,4,4,2,4,2,4,4,2,2].forEach((c,i)=>t.splice(0,c).forEach(x=>S.bye[x]=5+i));
+  S.opp=[];for(let w=1;w<=17;w++){const l=shuffle(Object.keys(NFL).filter(x=>S.bye[x]!==w)),m={};for(let i=0;i<l.length;i+=2){m[l[i]]='vs '+l[i+1];m[l[i+1]]='at '+l[i]}S.opp[w]=m}
+  S.sched=roundRobin(o.n,regWeeks());
+  calcBoard();
+}
+function migrate(){ // leagues saved before two-flex lineups and season stats
+  if(S.v>1)return;const old=['QB','RB','RB','WR','WR','TE','FLEX',...(S.kd?['K','DST']:[])];
+  S.results.forEach(g=>g&&g.forEach(x=>x.sl=old));S.v=2;S.kd=true;S.tot={};S.issues=[];S.rounds=ROUNDS(S.n);
+  const ts=Object.keys(NFL);for(const p of P)if(S.talent[p.id]==null){S.land[p.id]=pickOf(ts);S.talent[p.id]=1}
+  buildMates();calcBoard();if(S.phase!=='draft')S.lineup=S.week<=17?best(S.teams[S.me].roster):S.lineup;
+}
+function roundRobin(n,weeks){const ids=shuffle([...Array(n).keys()]),out=[];let r=[...ids];for(let w=0;w<weeks;w++){const g=[];for(let i=0;i<n/2;i++)g.push(rnd()<.5?[r[i],r[n-1-i]]:[r[n-1-i],r[i]]);out.push(g);r=[r[0],r[n-1],...r.slice(1,n-1)]}return out}
+
+/* ---- values ---- */
+let repl={},board=[],rank={};
+const draftPts=p=>scored(p,p.ppg)*load(p)*(p.pos==='QB'&&depth(p)>0?.45:1);
+function calcBoard(){
+  const need={QB:1.05,RB:2.9,WR:3.05,TE:1.05,K:1,DST:1};
+  for(const pos in need){const l=P.filter(p=>p.pos===pos&&live(p)).map(draftPts).sort((a,b)=>b-a);repl[pos]=l[Math.min(l.length-1,Math.round(need[pos]*S.n))]}
+  const W={QB:.62,RB:1.06,WR:1,TE:.8};
+  for(const p of P){if(!live(p))continue;const x=draftPts(p)-repl[p.pos];p.bs=p.pos==='K'||p.pos==='DST'?-7+x*.3:x>0?x*W[p.pos]:x*(p.pos==='QB'?1.3:1)}
+  board=P.filter(live).sort((a,b)=>b.bs-a.bs);
+  rank={};board.forEach((p,i)=>rank[p.id]=i+1);
+}
+const games=p=>(S.pts[p.id]||[]).filter(x=>x!=null);
+// what everyone in the league believes a player is worth per game right now
+function est(p){const g=games(p),b=draftPts(p);return g.length?(b*10+g.reduce((a,x)=>a+x,0))/(10+g.length):b}
+const outWeeks=(p,w=S.week)=>S.inj[p.id]?Math.max(0,S.inj[p.id].until-w+1):0;
+function promo(p,w){ // depth-chart bump when someone ahead of him is hurt
+  const l=mates[team(p)+p.pos],i=l.indexOf(p),ahead=l.slice(0,i),out=ahead.filter(q=>outWeeks(q,w)>0).length;
+  if(p.pos==='QB')return ahead.length===out?1:0;
+  if(p.pos==='RB')return out&&i<4?1+.55*Math.min(out,2):1;
+  return out&&i<5?1.12:1;
+}
+const matchup=(p,w)=>{const o=S.opp[w][team(p)];if(!o)return 0;const h=(o.charCodeAt(3)*7+o.charCodeAt(4)*13+p.pos.charCodeAt(0)*5)%13;return .9+h*.0165+(o[0]==='v'?.015:0)};
+// 1 = toughest defense against that position, 32 = easiest. Same number the sim uses to move points.
+const DR={};function defRank(t,pos){if(!DR[pos]){const h=x=>(x.charCodeAt(0)*7+(x.charCodeAt(1)||0)*13+pos.charCodeAt(0)*5)%13,tie=x=>(x.charCodeAt(1)*31+(x.charCodeAt(2)||9)*17+pos.charCodeAt(0))%97;DR[pos]={};Object.keys(NFL).sort((a,b)=>h(a)-h(b)||tie(a)-tie(b)||(a<b?-1:1)).forEach((x,i)=>DR[pos][x]=i+1)}return DR[pos][t]}
+function proj(p,w=S.week){if(w>17||S.bye[team(p)]===w||outWeeks(p,w)>0)return 0;
+  const k=promo(p,w);if(!k)return 0;let e=est(p);if(p.pos==='QB'&&depth(p)>0)e=Math.max(e,scored(p,p.ppg));return e*k*matchup(p,w)}
+// trade value, about 1 to 110. The curve over replacement level is fitted to redraft charts built from real trades:
+// stars bunch together at the top, solid starters sit near 40 to 50, and only one QB starts so QBs count less
+function tv(p){const x=est(p)-repl[p.pos];let v=x>0?12+78*(1-Math.exp(-Math.pow(x/6.2,1.6)))+1.1*x:Math.max(1,12*Math.exp(x/2.2));
+  if(p.pos==='QB')v*=.7;if(p.pos==='TE')v*=.76;if(p.pos==='K'||p.pos==='DST')v=clamp(1.5+x*.5,1,4);
+  const o=outWeeks(p);if(o&&S.phase==='season')v*=clamp(1-o/(19-S.week),.08,1);return v}
+
+/* ---- draft ---- */
+const total=()=>S.n*S.rounds;
+const slotAt=k=>{const r=Math.floor(k/S.n),i=k%S.n;return r%2?S.n-1-i:i};
+const teamAt=k=>S.order[slotAt(k)];
+const taken=()=>new Set(S.picks);
+const rosterDuring=t=>S.picks.filter((_,k)=>teamAt(k)===t).map(i=>P[i]);
+function needs(r){const s=slots(),left=[...r],un=[];for(const x of s.filter(x=>x!=='FLEX')){const i=left.findIndex(p=>p.pos===x);if(i<0)un.push(x);else left.splice(i,1)}for(let i=left.filter(p=>fits('FLEX',p.pos)).length;i<2;i++)un.push('FLEX');return un}
+function cap(pos){return{QB:S.n>=22?1:2,TE:2,K:1,DST:1,RB:7,WR:7}[pos]}
+function canDraft(p,t=S.me){const r=rosterDuring(t),un=needs(r),left=S.rounds-r.length;return un.length<left||un.some(s=>fits(s,p.pos))}
+function aiChoose(t){
+  const tk=taken(),r=rosterDuring(t),left=S.rounds-r.length,un=needs(r),kdU=un.filter(x=>x==='K'||x==='DST').length,forced=un.length>=left,rd=S.rounds-left,sty=S.teams[t].style;
+  const c={};for(const p of r)c[p.pos]=(c[p.pos]||0)+1;
+  const seen={},cand=[];for(const p of board){if(tk.has(p.id))continue;if((seen[p.pos]=(seen[p.pos]||0)+1)<=5)cand.push(p)}
+  let best=null,bs=-1e9;
+  for(const p of cand){const have=c[p.pos]||0;let s=p.bs+gauss()*(.45+rd*.1);
+    if(forced&&!un.some(x=>fits(x,p.pos)))continue;
+    if(have>=cap(p.pos))s-=60;
+    if(p.pos==='K'||p.pos==='DST'){if(left>kdU+(rnd()<.12?1:0))s-=60;else s+=30}
+    else if(un.includes(p.pos))s+=rd<2?0:p.pos==='QB'||p.pos==='TE'?Math.min(3,rd*.3):1.1;
+    if(have&&p.pos==='QB')s-=rd>9?1.5:9;if(have&&p.pos==='TE')s-=rd>8?1.5:6;
+    if(p.pos==='RB')s+=(sty-.5)*1.4-(have>4?2:0);if(p.pos==='WR')s+=(.5-sty)*1.4-(have>4?2:0);
+    if(s>bs){bs=s;best=p}}
+  return best||board.find(p=>!tk.has(p.id));
+}
+function autoMine(){const tk=taken();for(const q of S.queue){if(!tk.has(q)&&canDraft(P[q]))return P[q]}return aiChoose(S.me)}
+function draft(p){S.picks.push(p.id);S.queue=S.queue.filter(q=>q!==p.id);if(S.picks.length>=total())startSeason()}
+function undoPick(){let k=S.picks.length-1;while(k>=0&&teamAt(k)!==S.me)k--;if(k>=0)S.picks.length=k}
+function startSeason(){S.teams.forEach((t,i)=>t.roster=rosterDuring(i).map(p=>p.id));S.phase='season';S.week=1;S.lineup=best(S.teams[S.me].roster);S.grades=S.teams.map((t,i)=>[i,strength(t.roster)]).sort((a,b)=>b[1]-a[1]).map(x=>x[0]);makeOffer()}
+
+/* ---- rosters ---- */
+function best(ids,val=p=>proj(p)+est(p)*.001){ // best lineup; returns ids by slot, null if empty
+  const l=ids.map(i=>P[i]).sort((a,b)=>val(b)-val(a)),used=new Set();
+  return slots().map(s=>[s,s==='FLEX'?1:0]).map(([s,f],i)=>({s,f,i})).sort((a,b)=>a.f-b.f).map(o=>{const p=l.find(p=>!used.has(p.id)&&fits(o.s,p.pos));if(p)used.add(p.id);return[o.i,p?p.id:null]}).sort((a,b)=>a[0]-b[0]).map(x=>x[1])}
+const strength=ids=>{const v=p=>est(p)*(outWeeks(p)>3?.4:1),b=best(ids,v),st=b.reduce((a,i)=>a+(i==null?0:v(P[i])),0);return st+.06*ids.filter(i=>!b.includes(i)).reduce((a,i)=>a+v(P[i]),0)};
+const owner=id=>S.teams.findIndex(t=>t.roster.includes(id));
+const freeAgents=()=>{const o=new Set(S.teams.flatMap(t=>t.roster));return board.filter(p=>!o.has(p.id))};
+function fixLineup(){const r=S.teams[S.me].roster;S.lineup=slots().map((_,i)=>r.includes(S.lineup[i])?S.lineup[i]:null);
+  S.lineup.forEach((x,i)=>{if(x==null){const c=r.map(j=>P[j]).filter(p=>!S.lineup.includes(p.id)&&fits(slots()[i],p.pos)).sort((a,b)=>proj(b)-proj(a))[0];if(c)S.lineup[i]=c.id}})}
+function addDrop(t,a,d){if(t===S.me)(S.fa=S.fa||[]).push(a);const r=S.teams[t].roster;if(d!=null)r.splice(r.indexOf(d),1);r.push(a);note(`${S.teams[t].name} added ${P[a].n}${d!=null?`, dropped ${P[d].n}`:''}`,t===S.me);if(t===S.me)fixLineup()}
+const note=(x,mine)=>{S.log.unshift({w:S.week,x,m:mine?1:0});S.log.length=Math.min(S.log.length,250)};
+function aiMoves(){
+  for(const t of shuffle([...Array(S.n).keys()])){if(t===S.me)continue;const T=S.teams[t];
+    for(let go=0;go<2;go++){const b=best(T.roster),sl=slots(),hole=b.findIndex(x=>x==null||proj(P[x])<.5),fa=freeAgents();let a=null,d=null;
+      if(hole>=0)a=fa.filter(p=>fits(sl[hole],p.pos)).sort((x,y)=>proj(y)-proj(x))[0];
+      if(a&&proj(a)<1)a=null;
+      if(!a&&hole<0&&rnd()<.4){a=[...fa.filter(p=>p.pos!=='K'&&p.pos!=='DST'&&p.pos!=='QB').slice(0,60)].sort((x,y)=>tv(y)-tv(x))[0]}
+      if(!a)break;
+      if(T.roster.length>=S.rounds){const c=T.roster.map(i=>P[i]).filter(p=>!b.includes(p.id)||(proj(p)<.5&&p.pos===a.pos)).sort((x,y)=>tv(x)-tv(y))[0];if(!c||(hole<0?tv(a)<tv(c)+4:tv(c)>24))break;d=c.id}
+      addDrop(t,a.id,d)}}
+  if(S.week<=11&&rnd()<.5)aiTrade();
+}
+
+/* ---- trades: evaluated from the AI team's side ---- */
+const eff=ids=>Math.pow(ids.reduce((a,i)=>a+Math.pow(tv(P[i]),1.5),0),1/1.5);
+const FULL={QB:1,RB:3,WR:3,TE:1};let needC={k:''};
+function teamNeeds(t){ // every team's position groups ranked against the league
+  const k=S.week+S.teams.map(x=>x.roster.join()).join(';');
+  if(needC.k!==k){const v=p=>est(p)*(outWeeks(p)>3?.4:1),res=S.teams.map(()=>({need:[],deep:[]}));
+    for(const pos in FULL){const l=S.teams.map((x,i)=>[i,x.roster.map(j=>P[j]).filter(p=>p.pos===pos).map(v).sort((a,b)=>b-a).slice(0,FULL[pos]).reduce((a,b)=>a+b,0)]).sort((a,b)=>b[1]-a[1]);
+      l.forEach(([i],r)=>{const q=(r+1)/S.n;if(q>.66)res[i].need.push(pos);else if(q<=.3)res[i].deep.push(pos)})}
+    needC={k,res}}
+  return needC.res[t]}
+const effFor=(t,ids,up,dn)=>{const n=teamNeeds(t);return Math.pow(ids.reduce((a,i)=>a+Math.pow(tv(P[i])*(n.need.includes(P[i].pos)?up:n.deep.includes(P[i].pos)?dn:1),1.5),0),1/1.5)};
+// 0 to 100. Only a full 100 gets a yes.
+function interest(t,gets,gives){if(!gets.length||!gives.length)return 0;const j=judge(t,gets,gives);return j>=0?100:Math.round(clamp(100*(1+j/(eff(gives)*.7+5)),0,99))}
+function judge(t,gets,gives){const r=S.teams[t].roster,after=r.filter(i=>!gives.includes(i)).concat(gets);
+  // near-even value gets it done; what moves the price is their needs, their lineup and a little personality
+  const lg=clamp((strength(after)-strength(r))*2,-10,4);
+  return effFor(t,gets,1.08,.9)+lg-effFor(t,gives,1.08,.97)*(.99+S.teams[t].style*.05)-Math.max(0,after.length-S.rounds)*2}
+const deadline=()=>S.phase==='season'&&S.week>11;
+function whatWouldItTake(t,want,base=[]){ // cheapest package from my roster the AI would accept
+  const mine=S.teams[S.me].roster.filter(i=>!base.includes(i)),ok=[];const tryIt=g=>{const all=base.concat(g);if(judge(t,all,want)>=0)ok.push([eff(all)+all.length*3-(strength(S.teams[S.me].roster.filter(i=>!all.includes(i)).concat(want))-strength(S.teams[S.me].roster))*3,all])};
+  mine.forEach(a=>tryIt([a]));for(let i=0;i<mine.length;i++)for(let j=i+1;j<mine.length;j++)tryIt([mine[i],mine[j]]);
+  return ok.length?ok.sort((a,b)=>a[0]-b[0])[0][1]:null}
+function doTrade(a,give,b,get){if(a===S.me||b===S.me){const f=a===S.me,o=f?b:a;S.tr=(S.tr||0)+1;S.trs=S.trs||`${(f?get:give).map(i=>P[i].n).join(' and ')} from ${S.teams[o].name}`;S.gv=(S.gv||[]).concat((f?give:get).map(i=>({i,t:o,w:S.week})));S.fa=(S.fa||[]).filter(i=>!(f?give:get).includes(i))}const A=S.teams[a],B=S.teams[b];A.roster=A.roster.filter(i=>!give.includes(i)).concat(get);B.roster=B.roster.filter(i=>!get.includes(i)).concat(give);
+  const nm=l=>l.map(i=>P[i].n).join(' and ');note(`Trade: ${A.name} sent ${nm(give)} to ${B.name} for ${nm(get)}`,a===S.me||b===S.me);
+  for(const t of[a,b])if(t!==S.me)while(S.teams[t].roster.length>S.rounds){const r=S.teams[t].roster,bl=best(r,est),c=r.filter(i=>!bl.includes(i)).sort((x,y)=>tv(P[x])-tv(P[y]))[0];r.splice(r.indexOf(c),1);note(`${S.teams[t].name} dropped ${P[c].n}`)}
+  S.offers=S.offers.filter(o=>o.give.every(i=>S.teams[S.me].roster.includes(i))&&o.get.every(i=>S.teams[o.t].roster.includes(i)));fixLineup()}
+function aiTrade(){for(let k=0;k<60;k++){const[a,b]=shuffle([...Array(S.n).keys()].filter(i=>i!==S.me));const x=pickOf(S.teams[a].roster),y=pickOf(S.teams[b].roster);
+  if(P[x].pos===P[y].pos||tv(P[x])<18||tv(P[y])<18)continue;if(judge(a,[y],[x])>=-3&&judge(b,[x],[y])>=-3)return doTrade(a,[x],b,[y])}}
+function makeOffer(){S.offers=[];if(deadline()||S.phase!=='season')return;const mine=S.teams[S.me].roster;
+  for(let k=0;k<260;k++){const t=Math.floor(rnd()*S.n);if(t===S.me)continue;const give=[pickOf(mine)],r=S.teams[t].roster,get=[pickOf(r)];if(rnd()<.35){const z=pickOf(mine);if(!give.includes(z))give.push(z)}
+    if(P[give[0]].pos===P[get[0]].pos&&give.length===1||tv(P[give[0]])<18||tv(P[get[0]])<18)continue;
+    if(judge(t,give,get)>=0&&eff(get)>=eff(give)*.92){S.offers.push({t,give,get});return}}}
+
+/* ---- weekly simulation ---- */
+// weekly stat lines are saved in this order for the game log
+const GL={QB:['cmp','att','py','pt','int','car','ry','rt'],RB:['car','ry','rt','rec','tgt','cy','ct'],WR:['rec','tgt','cy','ct'],TE:['rec','tgt','cy','ct'],K:['fg','fga','xp'],DST:['sk','to','dt','pa']};
+function projLine(p,w=S.week){ // expected stat line behind a weekly projection
+  const v=proj(p,w),sh=RECSH[p.pos]||0,m=v/(1-sh*(1-RECW[S.scoring])),o={fp:v};if(!v)return o;
+  if(p.pos==='QB'){const E=passE(p,m),t=E.pt,r=Math.max(.4,m+1.4-E.py/25-4*t);return{...o,py:E.py,pt:t,int:.7,ry:r*6.5,rt:r*.35/6}}
+  if(p.pos==='RB')return{...o,ry:m*(.748-sh*1.75)*10,rt:m*.034,car:m*(.748-sh*1.75)*10/4.4,rec:m*sh,cy:m*sh*7.5,ct:m*.008};
+  if(p.pos==='K')return{...o,fg:m*.21,fga:m*.21+.3,xp:m*.3};if(p.pos==='DST')return{...o,sk:m*.33,to:m*.17,dt:m*.016,pa:Math.max(0,22-(m-7)*1.6)};
+  const y=YPR[p.pos];return{...o,rec:m*sh,tgt:m*sh*1.5+.4,cy:m*sh*y,ct:m*(1-sh-sh*y/10)/6}}
+function play(p,m){ // m = expected PPR points this week; builds a stat line and scores it
+  const u=Math.max(.15,1+gauss()*.3),rw=RECW[S.scoring],R=Math.round;let pts,line,st;
+  if(p.pos==='QB'){const E=passE(p,m),py=Math.max(40,R(E.py*Math.max(.35,1+gauss()*.24))),pt=pois(E.pt),it=pois(.7),rest=Math.max(.4,m+1.4-E.py/25-4*E.pt),ry=Math.max(-2,R(rest*6.5*u)),rt=pois(rest*.35/6),at=Math.max(8,R(py/clamp(7.2+gauss()*.9,5.2,10))),cm=clamp(R(at*clamp((ACC[p.n]||.615+(p.id*37%40)/1000)+gauss()*.055,.4,.86)),Math.ceil(py/22),at),ca=Math.max(rt,ry>0?R(ry/5)+1:1);st={cmp:cm,att:at,py,pt,int:it,car:ca,ry,rt};
+    pts=py/25+pt*4-it*2+ry/10+rt*6;line=`${cm}/${at}, ${py} yds, ${pt} TD, ${it} INT, ${ry} rush${rt?`, ${rt} rush TD`:''}`}
+  else if(p.pos==='K'){const fg=pois(m*.21),xp=pois(m*.3),fa=fg+pois(.3);st={fg,fga:fa,xp};pts=fg*3+xp+(fg?pois(fg*.22):0);line=`${fg} FG, ${xp} XP`}
+  else if(p.pos==='DST'){let pa;const sk=pois(m*.33),to=pois(m*.17),td=pois(m*.016);pa=Math.max(0,R(22-(m-7)*1.6+gauss()*8));if(pa===1)pa=3;st={sk,to,dt:td,pa};pts=sk+to*2+td*6+(pa===0?10:pa<7?7:pa<14?4:pa<21?1:pa<28?0:pa<35?-1:-4);line=`${sk} sacks, ${to} takeaways${td?`, ${td} TD`:''}, ${pa} allowed`}
+  else{const sh=RECSH[p.pos],ypr=YPR[p.pos],rec=pois(m*sh*u),ry=rec?Math.max(0,R(rec*ypr*Math.max(.3,1+gauss()*.32))):0;
+    if(p.pos==='RB'){const td=pois(m*.042*Math.sqrt(u)),ru=Math.max(0,R((m-m*sh-m*sh*.75-m*.252)*10*u)),ct=rec?[...Array(td)].filter(()=>rnd()<.2).length:0,ca=Math.max(td-ct,ru?Math.max(1,R(ru/clamp(4.4+gauss()*.7,2.8,7))):0);st={car:ca,ry:ru,rt:td-ct,rec,tgt:rec+pois(rec*.28),cy:ry,ct};pts=ru/10+ry/10+rec*rw+td*6;line=`${ca} car, ${ru} yds, ${rec} rec for ${ry}${td?`, ${td} TD`:''}`}
+    else{const td=rec?Math.min(rec,pois(m*(1-sh-sh*ypr/10)/6)):0;st={rec,tgt:rec+pois(rec*.5+.4),cy:ry,ct:td};pts=ry/10+rec*rw+td*6;line=`${rec} rec, ${ry} yds${td?`, ${td} TD`:''}`}}
+  return[Math.round(pts*10)/10,line,st]}
+// Weeks simmed before stat lines were saved: rebuild a line for every player who scored.
+// Lines printed in the newsletter are kept as they were; the rest are drawn from the same model,
+// fitted to that week's exact points and steered toward the season totals. Totals are then the sum.
+const ptsOf=(p,s)=>{const r=RECW[S.scoring],g=k=>s[k]||0;if(p.pos==='QB')return g('py')/25+g('pt')*4-g('int')*2+g('ry')/10+g('rt')*6;if(p.pos==='K')return g('fg')*3+g('xp');
+  if(p.pos==='DST'){const a=g('pa');return g('sk')+g('to')*2+g('dt')*6+(a===0?10:a<7?7:a<14?4:a<21?1:a<28?0:a<35?-1:-4)}return g('ry')/10+g('cy')/10+g('rec')*r+(g('rt')+g('ct'))*6};
+function readLine(p,l){const n=x=>{const m=l&&l.match(x);return m?+m[1]:0};
+  if(p.pos==='QB'){const ry=n(/(-?\d+) rush\b(?! TD)/),rt=n(/(\d+) rush TD/);return{cmp:n(/^(\d+)\//),att:n(/\/(\d+)/),py:n(/(-?\d+) yds/),pt:n(/yds, (\d+) TD/),int:n(/(\d+) INT/),car:Math.max(rt,ry>0?Math.round(ry/5)+1:1),ry,rt}}
+  if(p.pos==='RB'){const rec=n(/(\d+) rec/);return{car:n(/(\d+) car/),ry:n(/(\d+) yds/),rt:n(/(\d+) TD/),rec,tgt:Math.round(rec*1.28),cy:n(/rec for (\d+)/),ct:0}}
+  if(p.pos==='K')return{fg:n(/(\d+) FG/),fga:n(/(\d+) FG/),xp:n(/(\d+) XP/)};
+  if(p.pos==='DST')return{sk:n(/(\d+) sacks/),to:n(/(\d+) takeaways/),dt:n(/(\d+) TD/),pa:n(/(\d+) allowed/)};
+  const rec=n(/(\d+) rec/);return{rec,tgt:Math.round(rec*1.5),cy:n(/(\d+) yds/),ct:n(/(\d+) TD/)}}
+function fitLine(p,v,want){const near=(s)=>Math.abs(ptsOf(p,s)-v)<.051;let best=null,bd=1e9,ok=0;
+  for(let k=0;k<(want==='big'?6000:400)&&ok<(want==='big'?1:14);k++){const m=Math.max(1.5,v/(1-(RECSH[p.pos]||0)*(1-RECW[S.scoring])))*(.7+rnd()*.7),s=play(p,m)[2],d=v-ptsOf(p,s);
+    if(p.pos==='QB'){s.py+=Math.round(d*25);if(s.py<s.cmp*3||s.py>s.cmp*19)continue;}
+    else if(p.pos==='K')s.xp+=Math.round(d);else if(p.pos==='DST')s.sk+=Math.round(d);
+    else if(p.pos==='RB'){s.ry+=Math.round(d*10);if(s.ry>0&&!s.car)s.car=1;if(s.ry>s.car*11+12)continue}
+    else{s.cy+=Math.round(d*10);if(s.cy>0&&!s.rec||s.cy>s.rec*26+15)continue}
+    if(want==='big'){if(p.pos==='QB'){s.att=Math.round(s.py/(7+rnd()*2.4));s.cmp=Math.round(s.att*(.66+rnd()*.1));if(s.py<240||s.py>520||s.pt>6)continue}if(p.pos==='RB'){s.car=Math.max(s.rt,Math.round(s.ry/(4.6+rnd()*1.6)));if(s.car>36||s.ry<70||s.rec>12||s.ry>270)continue}if((p.pos==='WR'||p.pos==='TE')&&(s.rec>15||s.cy<80||s.cy>260||s.cy<s.rec*7))continue;if(p.pos==='DST'&&s.sk>8)continue}
+    if(Object.values(s).some(x=>x<0)&&!(p.pos==='QB'&&s.py>0&&s.ry<0)||s.xp>8||s.sk>11||!near(s))continue;ok++;
+    let q=0;if(want&&want!=='big')for(const t in want)q+=Math.abs((s[t]||0)-want[t])/(want[t]+1);if(q<bd){bd=q;best=s}}
+  if(best)return best; // nothing natural fits, so build the plainest line with those points
+  if(p.pos==='QB'){const s={cmp:0,att:3,py:0,pt:0,int:0,car:1,ry:0,rt:0};while(v-ptsOf(p,s)<0)s.int++;s.py=Math.round((v-ptsOf(p,s))*25);s.cmp=Math.ceil(s.py/12);s.att=Math.round(s.cmp*1.6)+3;return s}
+  if(p.pos==='K')return{fg:Math.floor(v/3),fga:Math.floor(v/3),xp:Math.round(v%3)};
+  if(p.pos==='DST'){const s={sk:0,to:0,dt:0,pa:v<-1?37:v<0?30:24};s.sk=Math.max(0,Math.round(v-ptsOf(p,s)));return s}
+  const y=Math.max(0,Math.round(v*10));if(p.pos==='RB')return{car:Math.ceil(y/5),ry:y,rt:0,rec:0,tgt:0,cy:0,ct:0};
+  const w=RECW[S.scoring],r=y?Math.max(1,Math.floor(v/(w+1))):0;return{rec:r,tgt:r+1,cy:Math.max(0,Math.round((v-r*w)*10)),ct:0}}
+// leagues from before projections were saved: starters have the real number on file, everyone else is worked out from the games he had played by then
+function fillProj(){if(S.phase==='draft'||S.week<2||S.pj)return false;S.pj={};for(const p of P){if(!live(p))continue;const l=S.pts[p.id]||[],b=draftPts(p),a=S.pj[p.id]=[];let s=0,n=0;for(let w=1;w<S.week&&w<18;w++){a[w]=l[w]==null?0:+((b*10+s)/(10+n)*matchup(p,w)).toFixed(1);if(l[w]!=null){s+=l[w];n++}}}
+  (S.results||[]).forEach((R,w)=>R&&R.forEach(r=>{for(const[l,x]of[[r.la,r.xa],[r.lb,r.xb],[(r.ba||[])[0],(r.ba||[])[1]],[(r.bb||[])[0],(r.bb||[])[1]]])if(l&&x)l.forEach((i,k)=>{if(i!=null&&x[k]!=null&&S.pj[i])S.pj[i][w]=x[k]})}));return true}
+function backfill(){
+  if(S.phase==='draft'||S.week<2)return false;S.gl=S.gl||{};const known={};
+  (S.issues||[]).forEach((n,w)=>{if(!n)return;const k=known[w]={};[...n.stars,...(n.dud?[n.dud]:[]),...n.wire].forEach(s=>k[P[s.i].n]=s.x);
+    for(const g of n.games){let m=g.x.match(/(?:\. |^)(?:The )?([^.]*?(?: [JS]r\.)?) led the way with [\d.]+ \((.+?)\)\./)||g.x.match(/came from (?:the )?(.+?), good for [\d.]+ \((.+?)\)\./)||g.x.match(/\. (?:The )?([^.]*?(?: [JS]r\.)?) did the damage: [\d.]+ points on (.+?)\./);if(m)k[m[1]]=m[2]}});
+  let did=false;
+  for(const p of P){if(!live(p)||!S.pts[p.id])continue;const a=S.pts[p.id],L=S.gl[p.id]=S.gl[p.id]||{},miss=[];for(let w=1;w<S.week;w++)if(a[w]!=null&&!L[w])miss.push(w);if(!miss.length)continue;did=true;
+    const T=S.tot[p.id],gp=games(p).length,full=T&&T.g===gp,keys=GL[p.pos],rem={};if(full)keys.forEach(k=>rem[k]=T[k]||0);
+    const put=(w,s)=>{L[w]=keys.map(k=>s[k]||0);if(full)keys.forEach(k=>rem[k]-=s[k]||0)};
+    if(full)for(const w in L)keys.forEach((k,i)=>rem[k]-=L[w][i]);
+    const left=miss.filter(w=>{const src=[w===S.week-1&&S.lines[p.id],known[w]&&known[w][p.n]].filter(Boolean);for(const x of src){const s=readLine(p,x.replace(/^.*?\. (?=\d)/,''));if(Math.abs(ptsOf(p,s)-a[w])<.051||p.pos==='K'&&s.fg){put(w,s);return false}}return true}).sort((x,y)=>a[y]-a[x]);
+    const sum=left.reduce((t,w)=>t+Math.max(1,a[w]),0);let sl=sum;
+    left.forEach(w=>{const sh=Math.max(1,a[w])/sl,want=full?Object.fromEntries(keys.map(k=>[k,Math.max(0,rem[k]*sh)])):null;put(w,fitLine(p,a[w],want));sl-=Math.max(1,a[w])});
+    const N={g:gp,fp:+games(p).reduce((t,x)=>t+x,0).toFixed(1)};keys.forEach((k,i)=>N[k]=Object.values(L).reduce((t,l)=>t+l[i],0));S.tot[p.id]=N}
+  return did}
+// Players with a guaranteed season average (PPR points per game). A slow start is allowed,
+// but the slack shrinks to nothing by the end of the year. Weekly lines stay real rolls of the same model.
+const FLOOR={'Jahmyr Gibbs':19};
+function playWeek(p,m,w){const fl=FLOOR[p.n];if(!fl)return play(p,m*S.talent[p.id]);
+  const f=scored(p,fl),g=games(p),sum=g.reduce((a,x)=>a+x,0),slack=Math.min(9,2+g.length*1.5)*Math.min(1,(17-w)/5),need=Math.min(30,f*(g.length+1)-slack-sum);let best=null;
+  for(let k=0;k<80;k++){const r=play(p,m*Math.max(1,S.talent[p.id]));if(!best||r[0]>best[0])best=r;if(r[0]>=need)return r}return best}
+const HURT=[['ankle',1],['hamstring',2],['concussion',1],['knee',3],['shoulder',2],['ankle',4],['hamstring',1],['ribs',1],['knee',7],['foot',5],['ACL',18]];
+const say1=(p,s)=>{const td=n=>n?`, ${n} TD`:'';return p.pos==='QB'?`${s.cmp}/${s.att}, ${s.py} yds, ${s.pt} TD, ${s.int} INT, ${s.ry} rush${s.rt?`, ${s.rt} rush TD`:''}`:p.pos==='K'?`${s.fg} FG, ${s.xp} XP`:p.pos==='DST'?`${s.sk} sacks, ${s.to} takeaways${td(s.dt)}, ${s.pa} allowed`:p.pos==='RB'?`${s.car} car, ${s.ry} yds, ${s.rec} rec for ${s.cy}${td(s.rt+s.ct)}`:`${s.rec} rec, ${s.cy} yds${td(s.ct)}`};
+/* One NFL week as a single set of books. Backs and receivers are played first; everything else is derived:
+   QB completions, yards and TDs = what his receivers caught, plus catches by players outside the pool.
+   Extra points = touchdowns scored. Interceptions = the other defense's takeaways. Points allowed = what the other offense scored. */
+function playAll(w){
+  const on={},M={},L={},X={},T={},t0=()=>({rec:0,cy:0,ct:0,rt:0,ey:0,et:0});for(const t in NFL)T[t]=t0();
+  for(const p of P){if(!live(p)||S.bye[team(p)]===w||outWeeks(p,w)>0)continue;const k=promo(p,w);if(!k)continue;on[p.id]=p;M[p.id]=p.ppg*S.talent[p.id]*k*matchup(p,w)*(k>1?Math.max(load(p),.8):load(p))}
+  const all=Object.values(on),of=x=>all.filter(p=>x.includes(p.pos)),R=Math.round;
+  for(const p of of('RB WR TE')){L[p.id]=playWeek(p,M[p.id]/S.talent[p.id],w)[2]}
+  for(const p of all)if(!'RB WR TE'.includes(p.pos)){const m=M[p.id];X[p.id]=p.pos==='QB'?{a:rnd(),b:rnd(),it:pois(.7),u:Math.max(.15,1+gauss()*.35),v:rnd(),ac:gauss()*.05}:p.pos==='K'?{fg:pois(m*.21),miss:pois(.3),long:rnd()}:{sk:pois(m*.33),fum:pois(Math.max(.12,m*.17-.72)),td:pois(m*.016)}}
+  const inv=(l,u)=>{let k=0,c=Math.exp(-l),s=c;while(u>s&&k<9){k++;c*=l/k;s+=c}return k};
+  const derive=()=>{for(const t in T)T[t]=t0();
+    for(const p of of('RB WR TE')){const s=L[p.id],q=T[team(p)],c=catchE(p,M[p.id]);q.rec+=s.rec;q.cy+=s.cy;q.ct+=s.ct;q.rt+=s.rt||0;q.ey+=c.cy;q.et+=c.ct}
+    for(const p of of('QB')){const q=T[team(p)],m=M[p.id],E=passE(p,m),x=X[p.id],oy=R(Math.max(0,E.py-q.ey)*(.4+1.2*x.a)),ot=inv(Math.max(0,E.pt-q.et),x.b),oc=oy||ot?Math.max(ot,1,R(oy/11)):0,py=q.cy+Math.max(oy,ot*3),pt=q.ct+ot,cmp=q.rec+oc,rest=Math.max(.4,m+1.4-Math.max(E.py,q.ey)/25-4*Math.max(E.pt,q.et)),ry=Math.max(-2,R(rest*6.5*x.u)),rt=inv(rest*.35/6,x.v);
+      L[p.id]={cmp,att:Math.max(cmp+x.it,R(cmp/clamp((ACC[p.n]||.615+(p.id*37%40)/1000)+x.ac,.45,.85))),py,pt,int:x.it,car:Math.max(rt,ry>0?R(ry/5)+1:1),ry,rt};q.pt=pt;q.rt+=rt;q.int=x.it}
+    for(const t in T)T[t].td=(T[t].pt??T[t].ct)+T[t].rt;
+    for(const p of of('K')){const q=T[team(p)],x=X[p.id];L[p.id]={fg:x.fg,fga:x.fg+x.miss,xp:Math.max(0,q.td-(x.long<.06?1:0))};q.fg=x.fg;q.xp=L[p.id].xp}
+    for(const p of of('DST')){const f=(S.opp[w][team(p)]||'').slice(3),q=T[f]||t0(),x=X[p.id],to=(q.int||0)+x.fum;L[p.id]={sk:x.sk,to,dt:Math.min(x.td,Math.max(1,to)),pa:(q.td||0)*6+(q.xp??q.td??0)+(q.fg||0)*3}}};
+  const pts=p=>{const x=X[p.id];return R((ptsOf(p,L[p.id])+(p.pos==='K'?R(x.fg*.22*(x.long*2)):0))*10)/10};
+  derive();return{on,L,M,derive,pts}}
+// ONE-TIME: one of your starting backs or receivers has a 60-point day. His QB and the other defense are rebuilt to match
+function bigDay(W,ids){const c=ids.map(i=>P[i]).filter(p=>p&&W.on[p.id]&&(p.pos==='RB'||p.pos==='WR')),wt=c.map(p=>Math.pow(est(p),3));if(!c.length)return false;let r=rnd()*wt.reduce((a,b)=>a+b,0),k=0;while(k<c.length-1&&(r-=wt[k])>0)k++;
+  const p=c[k],v=Math.round((60.2+rnd()*rnd()*11)*10)/10,td=s=>s.ct+(s.rt||0);let b=null;for(let q=0;q<40;q++){const s=fitLine(p,v,'big');if(!b||td(s)<td(b))b=s;if(td(b)<=4)break}W.L[p.id]=b;S.bx={w:S.week,i:p.id};W.derive();return true}
+function simWeek(){
+  const w=S.week,sl=slots();S.news=[];aiMoves();fixLineup();
+  const lus=S.teams.map((t,i)=>i===S.me?[...S.lineup]:best(t.roster));
+  const ex=ids=>ids.map(i=>i==null?0:+proj(P[i],w).toFixed(1)),bn=t=>S.teams[t].roster.filter(i=>!lus[t].includes(i)),before={};S.teams.forEach((_,t)=>before[t]=[ex(lus[t]),bn(t),ex(bn(t))]);
+  S.pj=S.pj||{};for(const p of P)if(live(p))(S.pj[p.id]=S.pj[p.id]||[])[w]=+proj(p,w).toFixed(1);
+  S.lines={};const W=playAll(w);const big=S.big;delete S.big;delete S.once;if(big&&bigDay(W,lus[S.me]))big();
+  for(const p of P){if(!live(p))continue;const a=S.pts[p.id]=S.pts[p.id]||[];if(!W.on[p.id]){a[w]=null;continue}
+    const x=W.pts(p),st=W.L[p.id];a[w]=x;S.lines[p.id]=say1(p,st);const T=S.tot[p.id]=S.tot[p.id]||{g:0,fp:0};T.g++;T.fp=+(T.fp+x).toFixed(1);for(const q in st)T[q]=(T[q]||0)+st[q];const G=S.gl=S.gl||{};(G[p.id]=G[p.id]||{})[w]=GL[p.pos].map(q=>st[q]||0)}
+  const sc=t=>Math.round(lus[t].reduce((a,i)=>a+(i==null?0:S.pts[i][w]||0),0)*10)/10;
+  const g=games4(w);S.results[w]=g.map(([a,b])=>({a,b,sa:sc(a),sb:sc(b),la:lus[a],lb:lus[b],xa:before[a][0],xb:before[b][0],...(a===S.me||b===S.me?{ba:before[a].slice(1),bb:before[b].slice(1)}:{}),sl:SLOTS}));
+  if(w>regWeeks())for(const r of S.results[w])if(r.sa===r.sb)S.seeds.indexOf(r.a)<S.seeds.indexOf(r.b)?r.sa=+(r.sa+.1).toFixed(1):r.sb=+(r.sb+.1).toFixed(1);
+  for(const p of P){if(!live(p)||S.pts[p.id][w]==null||p.pos==='K'||p.pos==='DST')continue;
+    if(rnd()<{QB:.022,RB:.05,WR:.038,TE:.036}[p.pos]){const h=pickOf(HURT);if(h[1]>9&&rnd()<.5)continue;S.inj[p.id]={k:h[0],until:w+h[1]};const o=owner(p.id);if(o>=0&&tv(p)>9||o===S.me)S.news.push([p.id,h[0],h[1],o])}}
+  for(const[id,k,n,o]of S.news)note(`${P[id].n} (${S.teams[o]?S.teams[o].name:'free agent'}) hurt his ${k==='ACL'?'knee, torn ACL':k==='concussion'?'head, concussion':k}, out ${n>9?'for the season':n+' week'+(n>1?'s':'')}`,o===S.me);
+  S.week++;
+  if(w===regWeeks()){S.seeds=standings().map(r=>r.t).slice(0,PLAYOFF(S.n));S.alive=[...S.seeds]}
+  else if(w>regWeeks()){for(const r of S.results[w]){const L=r.sa>r.sb?r.b:r.a;S.alive=S.alive.filter(t=>t!==L)}if(S.alive.length===1){S.champ=S.alive[0];S.phase='done';note(`${S.teams[S.champ].name} won the championship`,S.champ===S.me)}}
+  writeIssue(w);if(S.phase==='season')makeOffer();
+}
+/* ---- weekly newsletter: every sentence comes from the week's real results ---- */
+function writeIssue(w){
+  const T=t=>S.teams[t].name,n1=x=>x.toFixed(1),pt=i=>S.pts[i][w]||0,G=S.results[w],post=w>regWeeks(),bags={},say=(k,l)=>{if(!bags[k]||!bags[k].length)bags[k]=shuffle([...l.keys()]);return l[bags[k].pop()]};
+  const nm=i=>(P[i].pos==='DST'?'the ':'')+P[i].n,cap1=s=>s[0].toUpperCase()+s.slice(1);
+  const st=standings(),rec=t=>{const r=st.find(r=>r.t===t);return`${r.w}-${r.l}${r.d?'-'+r.d:''}`};
+  const top=l=>l.filter(i=>i!=null).sort((a,b)=>pt(b)-pt(a))[0];
+  const gs=G.map(g=>{const aw=g.sa>=g.sb,W=aw?g.a:g.b,L=aw?g.b:g.a,a=aw?g.sa:g.sb,b=aw?g.sb:g.sa,lw=aw?g.la:g.lb,ll=aw?g.lb:g.la;return{W,L,a,b,d:+(a-b).toFixed(1),lw,ll}});
+  const games=gs.map(g=>{const{W,L,a,b,d}=g,sc=`${n1(a)} to ${n1(b)}`,x=[];
+    if(!d)x.push(`${T(W)} and ${T(L)} tied at ${n1(a)}.`);
+    else if(d<6)x.push(say('c',[`${T(W)} survived ${T(L)}, ${sc}.`,`${T(W)} edged ${T(L)} by ${n1(d)}, ${sc}.`,`${T(L)} came up ${n1(d)} short against ${T(W)}, ${sc}.`]));
+    else if(d>=35)x.push(say('b',[`${T(W)} flattened ${T(L)}, ${sc}.`,`${T(W)} ran away from ${T(L)}, ${sc}.`,`${T(L)} never had a chance against ${T(W)}, ${sc}.`]));
+    else x.push(say('m',[`${T(W)} beat ${T(L)}, ${sc}.`,`${T(W)} handled ${T(L)}, ${sc}.`,`${T(W)} took down ${T(L)}, ${sc}.`,`${T(W)} got past ${T(L)}, ${sc}.`]));
+    const s=top(g.lw),l=top(g.ll);
+    if(s!=null)x.push(say('s',[`${cap1(nm(s))} led the way with ${n1(pt(s))} (${S.lines[s]}).`,`${cap1(nm(s))} did the damage: ${n1(pt(s))} points on ${S.lines[s]}.`,`The big day came from ${nm(s)}, good for ${n1(pt(s))} (${S.lines[s]}).`]));
+    let bg=null;for(const i of S.teams[L].roster)if(!g.ll.includes(i)&&P[i].pos!=='K'&&P[i].pos!=='DST')g.ll.forEach((j,k)=>{if(fits(SLOTS[k],P[i].pos)){const q=pt(i)-(j==null?0:pt(j));if(!bg||q>bg.q)bg={q,i,j}}});
+    if(d&&bg&&bg.q>d)x.push(`${T(L)} had ${P[bg.i].n} and ${n1(pt(bg.i))} points on the bench${bg.j!=null?`, and starting him over ${P[bg.j].n} would have won it`:', which would have won it'}.`);
+    else{const du=g.ll.filter(i=>i!=null&&est(P[i])>12&&pt(i)<5).sort((a,b)=>pt(a)-pt(b))[0];if(du!=null)x.push(`${P[du].n} gave ${T(L)} only ${n1(pt(du))}.`);else if(l!=null)x.push(`${cap1(nm(l))} had ${n1(pt(l))} in the ${d?'loss':'tie'}.`)}
+    if(post)x.push(S.champ===W?`The title goes to ${T(W)}.`:`That sends ${T(W)} through and ends the season for ${T(L)}.`);else x.push(`That makes it ${rec(W)} for ${T(W)} and ${rec(L)} for ${T(L)}.`);
+    return{W,L,a,b,x:x.join(' ')}});
+  const all=gs.flatMap(g=>[[g.W,g.a],[g.L,g.b]]).sort((a,b)=>b[1]-a[1]),hi=all[0],lo=all[all.length-1],cl=[...gs].sort((a,b)=>a.d-b.d)[0],bl=[...gs].sort((a,b)=>b.d-a.d)[0];
+  let head=S.champ!=null?`The 2027 title goes to ${T(S.champ)}`:bl.d>=60?`${T(bl.W)} crushed ${T(bl.L)} by ${Math.round(bl.d)}`:cl.d<2&&cl.d>0?`${T(cl.W)} escaped by ${n1(cl.d)}`:`${T(hi[0])} put up ${n1(hi[1])}`;
+  const lead=[`${T(hi[0])} posted the high score of the week at ${n1(hi[1])}${G.length>1?`, and ${T(lo[0])} brought up the rear with ${n1(lo[1])}`:''}.`];
+  if(G.length>1)lead.push(cl.d?`The tightest finish was ${T(cl.W)} over ${T(cl.L)} by ${n1(cl.d)}, and the biggest gap was ${T(bl.W)} over ${T(bl.L)} by ${n1(bl.d)}.`:`${T(cl.W)} and ${T(cl.L)} could not be separated.`);
+  if(!post){const c=PLAYOFF(S.n);lead.push(`First place belongs to ${T(st[0].t)} at ${rec(st[0].t)}. The last playoff spot belongs to ${T(st[c-1].t)} at ${rec(st[c-1].t)}, with ${T(st[c].t)} next in line at ${rec(st[c].t)}.`)}
+  const own=i=>{const o=owner(i);return o<0?'Free agent':T(o)},pl=P.filter(p=>live(p)&&S.pts[p.id][w]!=null);
+  const stars=[...pl].sort((a,b)=>pt(b.id)-pt(a.id)).slice(0,3).map(p=>({i:p.id,v:pt(p.id),x:`${own(p.id)}. ${S.lines[p.id]}`}));
+  const started=new Set(G.flatMap(g=>[...g.la,...g.lb])),dud=pl.filter(p=>started.has(p.id)&&p.pos!=='K'&&p.pos!=='DST').sort((a,b)=>(est(b)-pt(b.id))-(est(a)-pt(a.id)))[0];
+  const wire=pl.filter(p=>owner(p.id)<0&&p.pos!=='K'&&p.pos!=='DST').sort((a,b)=>pt(b.id)-pt(a.id)).slice(0,3).map(p=>({i:p.id,v:pt(p.id),x:S.lines[p.id]}));
+  const lg=S.log.filter(l=>l.w===w),moves=[...lg.filter(l=>l.x.startsWith('Trade')),...lg.filter(l=>l.x.includes(' added '))].slice(0,6).map(l=>l.x),hurt=lg.filter(l=>l.x.includes(' hurt his ')).slice(0,8).map(l=>l.x);
+  let next='';if(S.phase==='season'){const g=games4(S.week).map(([a,b])=>{const q=t=>{const r=st.find(r=>r.t===t);return r.w*1000+r.pf};return[a,b,q(a)+q(b)]}).sort((a,b)=>b[2]-a[2])[0];if(g)next=`${T(g[0])} (${rec(g[0])}) against ${T(g[1])} (${rec(g[1])}) is the one to watch.`}
+  S.issues[w]={head,lead:lead.join(' '),games,stars,dud:dud?{i:dud.id,v:pt(dud.id),x:`${own(dud.id)}. ${S.lines[dud.id]}`}:null,wire,moves,hurt,next};
+}
+function games4(w){if(w<=regWeeks())return S.sched[w-1];if(!S.alive)return[];let l=[...S.alive];if(l.length===6)l=l.slice(2);const o=[];while(l.length>1)o.push([l.shift(),l.pop()]);return o}
+function standings(){const r=S.teams.map((_,t)=>({t,w:0,l:0,d:0,pf:0,pa:0,st:''}));
+  S.results.forEach((g,w)=>{if(!g||w>regWeeks())return;for(const x of g)for(const[t,f,a]of[[x.a,x.sa,x.sb],[x.b,x.sb,x.sa]]){const q=r[t];q.pf+=f;q.pa+=a;const c=f>a?'W':f<a?'L':'T';c==='W'?q.w++:c==='L'?q.l++:q.d++;q.st=q.st[0]===c?c+(+q.st.slice(1)+1):c+'1'}});
+  return r.sort((a,b)=>b.w+b.d/2-a.w-a.d/2||b.pf-a.pf)}
+if(typeof module!=='undefined')module.exports={bigDay,passE,load,scored,backfill,live,team,RECW,GL,ptsOf,buildMates,interest,teamNeeds,newLeague,get S(){return S},set S(x){S=x},aiChoose,draft,teamAt,total,simWeek,best,standings,board:()=>board,rank:()=>rank,whatWouldItTake,judge,tv,freeAgents,proj,slots,rosterDuring,doTrade,regWeeks,est,strength,eff};
