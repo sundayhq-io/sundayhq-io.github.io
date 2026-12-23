@@ -30,7 +30,7 @@ const team=p=>p.nfl||S.land[p.id];
 const RECW={PPR:1,Half:.5,Standard:0},RECSH={RB:.19,WR:.35,TE:.38},YPR={RB:7.5,WR:12.5,TE:10.3};
 const scored=(p,m)=>RM?m*(1-p.rs*(1-RECW[S.scoring])):m*(1-recSh(p)*(1-RECW[S.scoring]));
 
-const AVG={QB:[31,64,7.2,2.2,3.3,4.3,.18,4.7],RB:[9,4.25,2.1,2.3,78,7.5,3.3,4],WR:[5,62,12.9,18,11,8],TE:[4,71,10.2,11,6.3,7.7]},styleOf=p=>STYLE[p.pos+p.n]||AVG[p.pos];
+const AVG={QB:[31,64,7.2,2.2,3.3,4.3,.18,4.7],RB:[9,4.25,2.1,2.3,78,7.5,3.3,4],WR:[5,62,12.9,18,11,8],TE:[4,71,10.2,11,6.3,7.7]},styleOf=p=>STYLE[p.sk??=sKey(p.pos,p.n)]||AVG[p.pos];
 // the line a man is expected to post when he is worth m PPR points: his own touches and efficiency, with touchdowns making up the rest
 let mxC={};function styleLine(p,m){const key=p.pos+p.n+m;if(mxC.k===key)return mxC.v;const s=styleOf(p);let o;
   if(p.pos==='QB'){const[at,cp,ya,ip,ca,yc,rt,tp]=s,r0=ca*yc/10+rt*6,t0=at*ya/25+at*tp*.04-at*ip*.02,k=clamp(m/(r0+t0),.25,1.7),rk=Math.pow(k,.6),it=at*ip/100,rush=r0*rk,A=Math.max(3,m-rush+2*it),j=A/(at*ya/25+at*tp*.04),py=at*ya*Math.pow(j,.7),pt=Math.max(.25,(A-py/25)/4);
@@ -43,7 +43,7 @@ let mxC={};function styleLine(p,m){const key=p.pos+p.n+m;if(mxC.k===key)return m
 const recSh=p=>RM?p.rs||0:RECSH[p.pos]?p.rsh??=clamp(styleLine(p,p.ppg).rec/p.ppg,.02,.5):0;
 const passE=(p,m)=>styleLine(p,m),catchE=(p,m)=>styleLine(p,m);
 // what kind of player he is, in a couple of words
-function kind(p){const s=STYLE[p.pos+p.n];if(!s)return'';if(p.pos==='QB')return s[4]*s[5]>=29?'Dual threat':s[4]*s[5]>=20?'Mobile passer':s[2]>=7.7?'Downfield passer':s[1]>=66.5?'Accurate passer':'Pocket passer';
+function kind(p){const s=STYLE[p.sk??=sKey(p.pos,p.n)];if(!s||p.pos==='K'||p.pos==='DST')return'';if(p.pos==='QB')return s[4]*s[5]>=29?'Dual threat':s[4]*s[5]>=20?'Mobile passer':s[2]>=7.7?'Downfield passer':s[1]>=66.5?'Accurate passer':'Pocket passer';
   if(p.pos==='RB')return s[3]>=4.4&&s[0]>=12?'Every-down back':s[3]>=3.2&&s[0]<11?'Pass-catching back':s[0]>=14?'Workhorse':s[2]>=3?'Home run hitter':s[6]>=5?'Goal-line back':s[0]>=11?'Lead back':'Rotation back';
   if(p.pos==='WR')return s[4]>=13.2||s[2]>=15.5?'Deep threat':s[4]<8.8?'Slot and short game':s[0]>=8&&s[1]>=66?'Volume target':s[5]>=11.5?'Red zone target':s[3]>=20?'Big-play receiver':s[0]>=7.5?'Go-to receiver':'Possession receiver';
   return s[0]>=6.5?'Volume target':s[4]>=8.3||s[2]>=11.8?'Seam stretcher':s[5]>=10.5?'Red zone target':s[1]>=76?'Safety valve':'All-around tight end'}
@@ -206,7 +206,7 @@ function projLine(p,w=S.week){ // expected stat line behind a weekly projection
   if(p.pos==='K')return{...o,fg:m*.21,fga:m*.21+.3,xp:m*.3};if(p.pos==='DST')return{...o,sk:m*.33*dsty(p)[0],to:m*.17*dsty(p)[1],dt:m*.016,pa:Math.max(0,22-(m-7)*1.6)};
   const x=styleLine(p,m);if(p.pos==='QB')return{...o,py:x.py,pt:x.pt,int:x.int,ry:x.ry,rt:x.rt};
   return p.pos==='RB'?{...o,ry:x.ry,rt:x.rt,car:x.car,rec:x.rec,tgt:x.tgt,cy:x.cy,ct:x.ct}:{...o,rec:x.rec,tgt:x.tgt,cy:x.cy,ct:x.ct}}
-const dsty=p=>STYLE['DST'+team(p)]||[1,1];
+const dsty=p=>STYLE['DST'+team(p).toLowerCase()]||[1,1];
 const flips=(n,c)=>{let k=0;for(let i=0;i<n;i++)if(rnd()<c)k++;return k};
 // yards on n touches: most go for a normal gain, and a few break long as often as they really do for him
 function gain(n,avg,lr,lo,sd){if(n<=0)return 0;const big=33,l=Math.min(lr,avg*.45/big);let y=0,b=0;for(let i=0;i<n;i++)if(rnd()<l){y+=Math.min(80,20-13*Math.log(1-rnd()*.99));b++}const r=n-b;return Math.round(Math.max(lo,y+r*(avg-l*big)/(1-l)+gauss()*sd*Math.sqrt(r)))}
