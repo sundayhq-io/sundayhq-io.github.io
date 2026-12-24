@@ -19,7 +19,7 @@ function packLeague(){const o={...S};if(S.me>=0){o.hl={...S.hl,[S.me]:S.lineup};
 function unpackLeague(s,code){
   const o=JSON.parse(s),I=x=>Number.isInteger(x)&&x>=0&&x<P.length,T=x=>Number.isInteger(x)&&x>=0&&x<o.n,str=(x,n)=>String(x??'').slice(0,n),ids=l=>(Array.isArray(l)?l:[]).filter(I);
   if(!(Number.isInteger(o.n)&&o.n>=8&&o.n<=32)||!o.mp||!Array.isArray(o.teams)||o.teams.length!==o.n||!['draft','season','done'].includes(o.phase)||!Number.isInteger(o.week)||o.week<1||o.week>19)throw Error('bad league');
-  if(!['PPR','Half','Standard'].includes(o.scoring))o.scoring='PPR';o.brd=o.brd==='pre'?'pre':'now';o.picks=ids(o.picks);o.teams.forEach(t=>{t.name=str(t.name,24);t.roster=ids(t.roster);t.style=+t.style||0});
+  if(!['PPR','Half','Standard'].includes(o.scoring))o.scoring='PPR';if(![5,6].includes(o.ptd))delete o.ptd;if(![.5,1].includes(o.tep))delete o.tep;o.brd=o.brd==='pre'?'pre':'now';o.picks=ids(o.picks);o.teams.forEach(t=>{t.name=str(t.name,24);t.roster=ids(t.roster);t.style=+t.style||0});
   const h={};for(const k in o.mp.h){const x=o.mp.h[k];if(T(+k)&&x)h[k]={u:str(x.u,16),lg:Number.isInteger(x.lg)&&LOGOS[x.lg]?x.lg:null,lc:/^#[0-9a-f]{6}$/i.test(x.lc)?x.lc:null}}
   o.mp={code,host:str(o.mp.host,16),h,lob:o.mp.lob?1:0,clk:Math.max(20,Math.min(300,+o.mp.clk||90)),rd:o.mp.rd||{},tr:(Array.isArray(o.mp.tr)?o.mp.tr:[]).slice(-20).filter(x=>x&&T(x.a)&&T(x.b)).map(x=>({id:str(x.id,12),a:x.a,b:x.b,give:ids(x.give),get:ids(x.get)}))};
   (o.results||[]).forEach(R=>R&&R.forEach(r=>{r.sl=SLOTS}));o.log=(o.log||[]).slice(0,250).map(l=>({w:+l.w||1,x:str(l.x,300),m:0}));

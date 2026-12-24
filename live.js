@@ -13,14 +13,14 @@ function gamePlan(w,pre){
   const line=id=>{const p=P[id],a=S.gl?.[id]?.[w];if(!a)return null;const o={};GL[p.pos].forEach((k,i)=>o[k]=a[i]);return o};
   const split=(n,y,td)=>{if(n<=0)return[];const e=[...Array(n)].map(()=>Math.pow(-Math.log(1-R()*.999),1.25)+.12),s=e.reduce((a,b)=>a+b,0),v=e.map(x=>Math.round(x/s*y));v[v.indexOf(Math.max(...v))]+=y-v.reduce((a,b)=>a+b,0);for(let k=0;k<300;k++){const h=v.findIndex(x=>x>88);if(h<0)break;if(v.length<2){v[0]=88;break}v[h]-=5;v[(h+1+k)%n===h?(h+1)%n:(h+1+k)%n]+=5}const o=v.map(x=>({y:x,td:0}));
     const c=o.filter(x=>x.y>0);for(let i=0;i<td;i++){const f=(c.length?c:o).filter(x=>!x.td);const x=f.length?pick(f):null;if(x)x.td=1}return o};
-  const ev=[],rw=RECW[S.scoring],add=(t,e)=>{const[,a,b]=WINS[of(t)];e.t=a+(b-a)*(.02+.96*(e.u??R()));e.win=of(t);ev.push(e);return e},ben=(id,pts)=>side[id]==null?[]:[{id,side:side[id],pts}];
+  const ev=[],pv=ptdV(),add=(t,e)=>{const[,a,b]=WINS[of(t)];e.t=a+(b-a)*(.02+.96*(e.u??R()));e.win=of(t);ev.push(e);return e},ben=(id,pts)=>side[id]==null?[]:[{id,side:side[id],pts}];
   const teams=[...new Set(Object.keys(side).map(i=>team(P[i])))],ints={};
   for(const t of teams){const m=P.filter(p=>live(p)&&team(p)===t&&line(p.id)),q=m.filter(p=>p.pos==='QB').sort((a,b)=>RM?line(b.id).att-line(a.id).att:0)[0],ql=q&&line(q.id),B=ql?{c:ql.cmp,y:ql.py,t:ql.pt}:null,qs=q&&side[q.id]!=null;
     const all=m.filter(p=>'RB WR TE'.includes(p.pos)).map(p=>line(p.id)),even=ql&&all.reduce((a,x)=>a+x.cy,0)<=ql.py&&all.reduce((a,x)=>a+x.ct,0)<=ql.pt&&all.reduce((a,x)=>a+x.rec,0)<=ql.cmp;const rc=m.filter(p=>'RB WR TE'.includes(p.pos)&&(qs||side[p.id]!=null)).sort((a,b)=>(side[a.id]==null)-(side[b.id]==null)),cs=[];
     for(const p of rc){const l=line(p.id);for(const c of split(l.rec,l.cy,l.ct))cs.push({p,...c})}
     for(const c of cs){const ok=B&&B.c>0&&c.y<=B.y&&c.td<=B.t&&(B.c>1||(B.y===c.y&&B.t===c.td))&&B.t-c.td<=B.c-1&&(even||B.y-c.y<=(B.c-1)*24+30);if(ok){B.c--;B.y-=c.y;B.t-=c.td}else if(side[c.p.id]==null)continue;
-      add(t,{k:'pass',y:c.y,td:c.td,rc:c.p.id,qb:ok?q.id:null,nfl:t,ben:[...ben(c.p.id,rw+c.y/10+c.td*6),...(ok?ben(q.id,c.y/25+c.td*4):[])]})}
-    if(qs){for(const c of split(B.c,B.y,B.t))add(t,{k:'pass',y:c.y,td:c.td,rc:null,qb:q.id,nfl:t,ben:ben(q.id,c.y/25+c.td*4)});
+      add(t,{k:'pass',y:c.y,td:c.td,rc:c.p.id,qb:ok?q.id:null,nfl:t,ben:[...ben(c.p.id,recW(c.p)+c.y/10+c.td*6),...(ok?ben(q.id,c.y/25+c.td*pv):[])]})}
+    if(qs){for(const c of split(B.c,B.y,B.t))add(t,{k:'pass',y:c.y,td:c.td,rc:null,qb:q.id,nfl:t,ben:ben(q.id,c.y/25+c.td*pv)});
       for(let i=0;i<ql.int;i++)(ints[t]=ints[t]||[]).push(add(t,{k:'int',qb:q.id,nfl:t,ben:ben(q.id,-2)}))}
     for(const p of m)if(side[p.id]!=null&&line(p.id).car!=null){const l=line(p.id);for(const c of split(l.car,l.ry,l.rt))add(t,{k:'rush',y:c.y,td:c.td,rc:p.id,nfl:t,ben:ben(p.id,c.y/10+c.td*6)})}}
   for(const i in side){const p=P[i],l=line(i),t=team(p),id=+i;if(!l)continue;

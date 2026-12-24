@@ -28,7 +28,12 @@ const fits=(slot,pos)=>slot===pos||(slot==='FLEX'&&(pos==='RB'||pos==='WR'||pos=
 const regWeeks=()=>S.nopo?LW():LW()-PRNDS[PLAYOFF(S.n)];
 const team=p=>p.nfl||S.land[p.id];
 const RECW={PPR:1,Half:.5,Standard:0},RECSH={RB:.19,WR:.35,TE:.38},YPR={RB:7.5,WR:12.5,TE:10.3};
-const scored=(p,m)=>RM?m*(1-p.rs*(1-RECW[S.scoring])):m*(1-recSh(p)*(1-RECW[S.scoring]));
+// league scoring: points per catch (tight ends can earn extra) and points per passing touchdown
+const recW=p=>RECW[S.scoring]+(p.pos==='TE'?S.tep||0:0),ptdV=()=>S.ptd||4;
+// player averages are kept in standard PPR with 4-point passing scores; this turns them into this league's points
+const scMul=p=>p.pos==='QB'?1+(ptdV()-4)*(p.tsh??=clamp(styleLine(p,p.ppg).pt/Math.max(4,p.ppg),.02,.14)):1-recSh(p)*(1-recW(p));
+const scored=(p,m)=>m*scMul(p);
+const scLbl=(x=S)=>`${x.scoring}${(x.ptd||4)!==4?`, ${x.ptd}-point passing TDs`:''}${x.tep?`, TE premium +${x.tep}`:''}`;
 
 const AVG={QB:[31,64,7.2,2.2,3.3,4.3,.18,4.7],RB:[9,4.25,2.1,2.3,78,7.5,3.3,4],WR:[5,62,12.9,18,11,8],TE:[4,71,10.2,11,6.3,7.7]},styleOf=p=>STYLE[p.sk??=sKey(p.pos,p.n)]||AVG[p.pos];
 // the line a man is expected to post when he is worth m PPR points: his own touches and efficiency, with touchdowns making up the rest
@@ -57,6 +62,7 @@ const depth=p=>RM?0:mates[team(p)+p.pos].indexOf(p);
 
 function newLeague(o){
   S={v:2,y:2,fit:1,np:P.length,n:o.n,scoring:o.scoring,kd:true,tot:{},issues:[],clock:o.clock,phase:'draft',week:1,picks:[],land:{},talent:{},inj:{},pts:{},lines:{},results:[],log:[],offers:[],queue:[],lineup:[],rounds:ROUNDS(o.n),me:o.team};
+  if(o.ptd===5||o.ptd===6)S.ptd=o.ptd;if(o.tep===.5||o.tep===1)S.tep=o.tep;
   if(RM){S.rm=1;S.lw=Math.min(17,REAL.last);if(o.rt&&nextWk()){S.rt=1;S.w0=nextWk();S.lw=REAL.end;if(S.lw-S.w0<8)S.nopo=1}S.brd=o.brd==='pre'&&!S.rt?'pre':'now';realPpg()}
   S.teams=[...Array(o.n)].map((_,i)=>({name:i===o.team?o.name||NAMES[i]:NAMES[i],roster:[],style:rnd()}));
   const others=shuffle([...Array(o.n).keys()].filter(i=>i!==o.team));others.splice(o.slot,0,o.team);S.order=others;
@@ -87,7 +93,7 @@ const draftPts=p=>scored(p,p.ppg)*load(p)*(p.pos==='QB'&&depth(p)>0?.45:1);
 function calcBoard(){
   const need={QB:1.05,RB:2.9,WR:3.05,TE:1.05,K:1,DST:1};
   for(const pos in need){const l=P.filter(p=>p.pos===pos&&live(p)).map(draftPts).sort((a,b)=>b-a);repl[pos]=l[Math.min(l.length-1,Math.round(need[pos]*S.n))]}
-  const W={QB:.62,RB:1.06,WR:1,TE:.8};
+  const W={QB:.62+.09*(ptdV()-4),RB:1.06,WR:1,TE:.8};
   for(const p of P){if(!live(p))continue;const x=draftPts(p)-repl[p.pos];p.bs=p.pos==='K'||p.pos==='DST'?-7+x*.3:x>0?x*W[p.pos]:x*(p.pos==='QB'?1.3:1)}
   board=P.filter(live).sort((a,b)=>b.bs-a.bs);
   rank={};board.forEach((p,i)=>rank[p.id]=i+1);
@@ -110,7 +116,7 @@ function proj(p,w=S.week){if(w>LW()||S.bye[team(p)]===w||outWeeks(p,w)>0)return 
 // trade value, about 1 to 110. The curve over replacement level is fitted to redraft charts built from real trades:
 // stars bunch together at the top, solid starters sit near 40 to 50, and only one QB starts so QBs count less
 function tv(p){const x=est(p)-repl[p.pos];let v=x>0?12+78*(1-Math.exp(-Math.pow(x/6.2,1.6)))+1.1*x:Math.max(1,12*Math.exp(x/2.2));
-  if(p.pos==='QB')v*=.7;if(p.pos==='TE')v*=.76;if(p.pos==='K'||p.pos==='DST')v=clamp(1.5+x*.5,1,4);
+  if(p.pos==='QB')v*=.7+.05*(ptdV()-4);if(p.pos==='TE')v*=.76;if(p.pos==='K'||p.pos==='DST')v=clamp(1.5+x*.5,1,4);
   const o=outWeeks(p);if(o&&S.phase==='season')v*=clamp(1-o/(LW()+2-S.week),.08,1);return v}
 
 /* ---- draft ---- */
@@ -202,7 +208,7 @@ function makeOffer(){S.offers=[];if(S.mp||deadline()||S.phase!=='season')return;
 // weekly stat lines are saved in this order for the game log
 const GL={QB:['cmp','att','py','pt','int','car','ry','rt'],RB:['car','ry','rt','rec','tgt','cy','ct'],WR:['rec','tgt','cy','ct'],TE:['rec','tgt','cy','ct'],K:['fg','fga','xp'],DST:['sk','to','dt','pa']};
 function projLine(p,w=S.week){ // expected stat line behind a weekly projection
-  const v=proj(p,w),m=v/(1-recSh(p)*(1-RECW[S.scoring])),o={fp:v};if(!v)return o;
+  const v=proj(p,w),m=v/scMul(p),o={fp:v};if(!v)return o;
   if(p.pos==='K')return{...o,fg:m*.21,fga:m*.21+.3,xp:m*.3};if(p.pos==='DST')return{...o,sk:m*.33*dsty(p)[0],to:m*.17*dsty(p)[1],dt:m*.016,pa:Math.max(0,22-(m-7)*1.6)};
   const x=styleLine(p,m);if(p.pos==='QB')return{...o,py:x.py,pt:x.pt,int:x.int,ry:x.ry,rt:x.rt};
   return p.pos==='RB'?{...o,ry:x.ry,rt:x.rt,car:x.car,rec:x.rec,tgt:x.tgt,cy:x.cy,ct:x.ct}:{...o,rec:x.rec,tgt:x.tgt,cy:x.cy,ct:x.ct}}
@@ -224,7 +230,7 @@ function play(p,m){ // m = expected PPR points this week; builds a stat line and
 // Weeks simmed before stat lines were saved: rebuild a line for every player who scored.
 // Lines printed in the newsletter are kept as they were; the rest are drawn from the same model,
 // fitted to that week's exact points and steered toward the season totals. Totals are then the sum.
-const ptsOf=(p,s)=>{const r=RECW[S.scoring],g=k=>s[k]||0;if(p.pos==='QB')return g('py')/25+g('pt')*4-g('int')*2+g('ry')/10+g('rt')*6;if(p.pos==='K')return g('fg')*3+g('xp');
+const ptsOf=(p,s)=>{const r=recW(p),g=k=>s[k]||0;if(p.pos==='QB')return g('py')/25+g('pt')*ptdV()-g('int')*2+g('ry')/10+g('rt')*6;if(p.pos==='K')return g('fg')*3+g('xp');
   if(p.pos==='DST'){const a=g('pa');return g('sk')+g('to')*2+g('dt')*6+(a===0?10:a<7?7:a<14?4:a<21?1:a<28?0:a<35?-1:-4)}return g('ry')/10+g('cy')/10+g('rec')*r+(g('rt')+g('ct'))*6};
 function readLine(p,l){const n=x=>{const m=l&&l.match(x);return m?+m[1]:0};
   if(p.pos==='QB'){const ry=n(/(-?\d+) rush\b(?! TD)/),rt=n(/(\d+) rush TD/);return{cmp:n(/^(\d+)\//),att:n(/\/(\d+)/),py:n(/(-?\d+) yds/),pt:n(/yds, (\d+) TD/),int:n(/(\d+) INT/),car:Math.max(rt,ry>0?Math.round(ry/5)+1:1),ry,rt}}
@@ -233,7 +239,7 @@ function readLine(p,l){const n=x=>{const m=l&&l.match(x);return m?+m[1]:0};
   if(p.pos==='DST')return{sk:n(/(\d+) sacks/),to:n(/(\d+) takeaways/),dt:n(/(\d+) TD/),pa:n(/(\d+) allowed/)};
   const rec=n(/(\d+) rec/);return{rec,tgt:Math.round(rec*1.5),cy:n(/(\d+) yds/),ct:n(/(\d+) TD/)}}
 function fitLine(p,v,want){const near=(s)=>Math.abs(ptsOf(p,s)-v)<.051;let best=null,bd=1e9,ok=0;
-  for(let k=0;k<(want==='big'?6000:400)&&ok<(want==='big'?1:14);k++){const m=Math.max(1.5,v/(1-recSh(p)*(1-RECW[S.scoring])))*(.7+rnd()*.7),s=play(p,m)[2],d=v-ptsOf(p,s);
+  for(let k=0;k<(want==='big'?6000:400)&&ok<(want==='big'?1:14);k++){const m=Math.max(1.5,v/scMul(p))*(.7+rnd()*.7),s=play(p,m)[2],d=v-ptsOf(p,s);
     if(p.pos==='QB'){s.py+=Math.round(d*25);if(s.py<s.cmp*3||s.py>s.cmp*19)continue;}
     else if(p.pos==='K')s.xp+=Math.round(d);else if(p.pos==='DST')s.sk+=Math.round(d);
     else if(p.pos==='RB'){s.ry+=Math.round(d*10);if(s.ry>0&&!s.car)s.car=1;if(s.ry>s.car*11+12)continue}
@@ -246,7 +252,7 @@ function fitLine(p,v,want){const near=(s)=>Math.abs(ptsOf(p,s)-v)<.051;let best=
   if(p.pos==='K')return{fg:Math.floor(v/3),fga:Math.floor(v/3),xp:Math.round(v%3)};
   if(p.pos==='DST'){const s={sk:0,to:0,dt:0,pa:v<-1?37:v<0?30:24};s.sk=Math.max(0,Math.round(v-ptsOf(p,s)));return s}
   const y=Math.max(0,Math.round(v*10));if(p.pos==='RB')return{car:Math.ceil(y/5),ry:y,rt:0,rec:0,tgt:0,cy:0,ct:0};
-  const w=RECW[S.scoring],r=y?Math.max(1,Math.floor(v/(w+1))):0;return{rec:r,tgt:r+1,cy:Math.max(0,Math.round((v-r*w)*10)),ct:0}}
+  const w=recW(p),r=y?Math.max(1,Math.floor(v/(w+1))):0;return{rec:r,tgt:r+1,cy:Math.max(0,Math.round((v-r*w)*10)),ct:0}}
 // leagues from before projections were saved: starters have the real number on file, everyone else is worked out from the games he had played by then
 function fillProj(){if(S.phase==='draft'||S.week<2||S.pj)return false;S.pj={};for(const p of P){if(!live(p))continue;const l=S.pts[p.id]||[],b=draftPts(p),a=S.pj[p.id]=[];let s=0,n=0;for(let w=1;w<S.week&&w<18;w++){a[w]=l[w]==null?0:+((b*10+s)/(10+n)*matchup(p,w)).toFixed(1);if(l[w]!=null){s+=l[w];n++}}}
   (S.results||[]).forEach((R,w)=>R&&R.forEach(r=>{for(const[l,x]of[[r.la,r.xa],[r.lb,r.xb],[(r.ba||[])[0],(r.ba||[])[1]],[(r.bb||[])[0],(r.bb||[])[1]]])if(l&&x)l.forEach((i,k)=>{if(i!=null&&x[k]!=null&&S.pj[i])S.pj[i][w]=x[k]})}));return true}
@@ -358,4 +364,4 @@ function games4(w){if(w<=regWeeks())return S.sched[w-1];if(!S.alive)return[];let
 function standings(){const r=S.teams.map((_,t)=>({t,w:0,l:0,d:0,pf:0,pa:0,st:''}));
   S.results.forEach((g,w)=>{if(!g||w>regWeeks())return;for(const x of g)for(const[t,f,a]of[[x.a,x.sa,x.sb],[x.b,x.sb,x.sa]]){const q=r[t];q.pf+=f;q.pa+=a;const c=f>a?'W':f<a?'L':'T';c==='W'?q.w++:c==='L'?q.l++:q.d++;q.st=q.st[0]===c?c+(+q.st.slice(1)+1):c+'1'}});
   return r.sort((a,b)=>b.w+b.d/2-a.w-a.d/2||b.pf-a.pf)}
-if(typeof module!=='undefined')module.exports={styleLine,kind,styleOf,usePool,playReal,setOuts,LW,teamW,get RM(){return RM},bigDay,passE,load,scored,backfill,live,team,RECW,GL,ptsOf,buildMates,interest,teamNeeds,newLeague,get S(){return S},set S(x){S=x},aiChoose,draft,teamAt,total,simWeek,best,standings,board:()=>board,rank:()=>rank,whatWouldItTake,judge,tv,freeAgents,proj,slots,rosterDuring,doTrade,regWeeks,est,strength,eff};
+if(typeof module!=='undefined')module.exports={scMul,recW,scLbl,styleLine,kind,styleOf,usePool,playReal,setOuts,LW,teamW,get RM(){return RM},bigDay,passE,load,scored,backfill,live,team,RECW,GL,ptsOf,buildMates,interest,teamNeeds,newLeague,get S(){return S},set S(x){S=x},aiChoose,draft,teamAt,total,simWeek,best,standings,board:()=>board,rank:()=>rank,whatWouldItTake,judge,tv,freeAgents,proj,slots,rosterDuring,doTrade,regWeeks,est,strength,eff};
