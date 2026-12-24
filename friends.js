@@ -21,7 +21,7 @@ const myOld=(()=>{try{const l=JSON.parse(localStorage.getItem('sundayhq-ids'));r
 // team pictures are small copies made on the owner's device, never links to somewhere else
 const picOk=(s,n=4200)=>typeof s==='string'&&s.length<=n&&/^data:image\/(webp|jpeg);base64,[A-Za-z0-9+\/]{40,}={0,2}$/.test(s);
 /* What gets shared is only what can't be worked out: picks, rosters, lineups, results. Every stat is rebuilt from the real season. */
-const LOCAL=['me','lineup','pts','tot','gl','pj','lines','opp','bye','inj','queue','offers','news','pre','preW','awk','awd','fa','tr','trs','gv','rs','lid','big','once','bx','talent','land','fit'];
+const LOCAL=['me','lineup','pts','tot','gl','pj','lines','opp','bye','inj','queue','offers','news','pre','preW','awk','awd','fa','tr','trs','gv','rs','lid','big','once','bx','talent','land','fit','hurts'];
 function packLeague(){const o={...S};if(S.me>=0){o.hl={...S.hl,[S.me]:S.lineup};o.per={...S.per,[S.me]:{fa:S.fa,tr:S.tr,trs:S.trs,gv:S.gv}}}for(const k of LOCAL)delete o[k];return JSON.stringify(o)}
 function unpackLeague(s,code){
   const o=JSON.parse(s),fk=o.fk===1;if(RM===fk)usePool(!fk);const I=x=>Number.isInteger(x)&&x>=0&&x<P.length,T=x=>Number.isInteger(x)&&x>=0&&x<o.n,str=(x,n)=>String(x??'').slice(0,n),ids=l=>(Array.isArray(l)?l:[]).filter(I);
@@ -59,8 +59,8 @@ const Fk={c:null,W:{},
   async need(d,c){const o=JSON.parse(d.s);if(o.fk!==1)return;Fk.use(c);const l=[];for(let w=0;w<Math.min(18,o.week);w++)if(!Fk.W[w])l.push(w);if(!l.length)return;const got=await Promise.all(l.map(w=>Net.getW(c,w)));if(Fk.c!==c)return;if(got.some(x=>x==null))throw Error('missing week');if(RM)usePool(false);l.forEach((w,i)=>Fk.put(w,got[i]))},
   // the week about to be played: use the saved one, or roll it and save it
   async ready(w){const c=Fk.c;if(Fk.W[w])return true;let s=await Net.getW(c,w);if(s==null){if(!S||!S.fk||S.week!==w||Mp.code!==c)return false;const W=playAll(w),mine=Fk.pack(W,rollHurt(W.on));s=await Net.putW(c,w,mine)?mine:await Net.getW(c,w)}if(s==null)throw Error('week not saved');if(Fk.c!==c||!S||!S.fk)return false;Fk.put(w,s);return true},
-  rebuild(){const o=Fk.W[0],end=S.week;if(!o)throw Error('no schedule');S.opp=o.opp;S.bye={...o.bye};S.land={...o.land};S.talent={...o.tal};S.inj={};S.news=[];buildMates();calcBoard();if(S.phase==='draft')return;
+  rebuild(){const o=Fk.W[0],end=S.week;if(!o)throw Error('no schedule');S.opp=o.opp;S.bye={...o.bye};S.land={...o.land};S.talent={...o.tal};S.inj={};S.news=[];S.hurts=[];buildMates();calcBoard();if(S.phase==='draft')return;
     for(let w=1;w<end&&w<=17;w++){S.week=w;S.news=[];for(const p of P)if(live(p))(S.pj[p.id]=S.pj[p.id]||[])[w]=+proj(p,w).toFixed(1);const W=Fk.play(w);S.lines={};
       for(const p of P){if(!live(p))continue;const a=S.pts[p.id]=S.pts[p.id]||[];if(!W.on[p.id]){a[w]=null;continue}const x=W.pts(p),st=W.L[p.id];a[w]=x;S.lines[p.id]=say1(p,st);const T=S.tot[p.id]=S.tot[p.id]||{g:0,fp:0};T.g++;T.fp=+(T.fp+x).toFixed(1);for(const q in st)T[q]=(T[q]||0)+st[q];(S.gl[p.id]=S.gl[p.id]||{})[w]=GL[p.pos].map(q=>st[q]||0)}
-      for(const[i,h]of W.hurt){S.inj[i]={k:h[0],until:w+h[1]};const t=owner(i);if(t>=0&&(tv(P[i])>9||t===S.me))S.news.push([i,h[0],h[1],t])}}
+      for(const[i,h]of W.hurt){S.inj[i]={k:h[0],until:w+h[1]};S.hurts.push([w,i,h[0],h[1]]);const t=owner(i);if(t>=0&&(tv(P[i])>9||t===S.me))S.news.push([i,h[0],h[1],t])}}
     S.week=end;if(end>1){S.preW=end-1;S.pre={};for(const p of P)S.pre[p.id]=(S.pj[p.id]||[])[end-1]||0}}};

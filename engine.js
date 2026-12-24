@@ -347,7 +347,7 @@ function simWeek(){
   const sc=t=>Math.round(lus[t].reduce((a,i)=>a+(i==null?0:S.pts[i][w]||0),0)*10)/10;
   const g=games4(w);S.results[w]=g.map(([a,b])=>({a,b,sa:sc(a),sb:sc(b),la:lus[a],lb:lus[b],xa:before[a][0],xb:before[b][0],...(human(a)||human(b)?{ba:before[a].slice(1),bb:before[b].slice(1)}:{}),sl:SLOTS}));
   if(w>regWeeks())for(const r of S.results[w])if(r.sa===r.sb)S.seeds.indexOf(r.a)<S.seeds.indexOf(r.b)?r.sa=+(r.sa+.1).toFixed(1):r.sb=+(r.sb+.1).toFixed(1);
-  if(!RM)for(const[i,h]of S.fk?W.hurt:rollHurt(W.on)){const p=P[i];S.inj[i]={k:h[0],until:w+h[1]};const o=owner(i);if(o>=0&&(tv(p)>9||o===S.me))S.news.push([i,h[0],h[1],o])}
+  if(!RM)for(const[i,h]of S.fk?W.hurt:rollHurt(W.on)){const p=P[i];S.inj[i]={k:h[0],until:w+h[1]};(S.hurts=S.hurts||[]).push([w,i,h[0],h[1]]);const o=owner(i);if(o>=0&&(tv(p)>9||o===S.me))S.news.push([i,h[0],h[1],o])}
   for(const[id,k,n,o]of S.news)note(`${P[id].n} (${S.teams[o]?S.teams[o].name:'free agent'}) hurt his ${k==='ACL'?'knee, torn ACL':k==='concussion'?'head, concussion':k}, out ${n>9?'for the season':n+' week'+(n>1?'s':'')}`,o===S.me);
   S.week++;if(RM)setOuts();if(S.mp){S.mp.rd={};for(const t in S.mp.h)S.hl[t]=best(S.teams[t].roster)}
   if(S.rt&&w<LW())aiMoves();
