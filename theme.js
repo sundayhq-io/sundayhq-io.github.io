@@ -1,9 +1,9 @@
 /* Themes and team logos. A theme is a few chosen colors; everything else is worked out from them so text always stays readable. */
 const THEMES=[
- {id:'sleeper',n:'Sleeper',c:null,sw:['#0e141d','#18212e','#1fd6c1','#ff7486']},
- {id:'yahoo',n:'Yahoo',c:{main:'#6001d2',second:'#0f69ff',card:'#ffffff',bg:'#f3f0fa',opp:'#e0245e'}},
- {id:'espnf',n:'ESPN Fantasy',c:{main:'#2f8cff',second:'#7cc0ff',card:'#1e2022',bg:'#111213',opp:'#ff7f7f'}},
- {id:'espn',n:'ESPN',c:{main:'#da020e',second:'#0066cc',card:'#ffffff',bg:'#eceded',opp:'#48494a'}}
+ {id:'sleeper',n:'Midnight',c:null,sw:['#0e141d','#18212e','#1fd6c1','#ff7486']},
+ {id:'yahoo',n:'Grape',c:{main:'#6001d2',second:'#0f69ff',card:'#ffffff',bg:'#f3f0fa',opp:'#e0245e'}},
+ {id:'espnf',n:'Blackout',c:{main:'#2f8cff',second:'#7cc0ff',card:'#1e2022',bg:'#111213',opp:'#ff7f7f'}},
+ {id:'espn',n:'Game Day Red',c:{main:'#da020e',second:'#0066cc',card:'#ffffff',bg:'#eceded',opp:'#48494a'}}
 ];
 const PICKS=[['main','Main color','Buttons, your bars'],['second','Second color','Tabs, your highlights'],['card','Third color','Cards and panels'],['bg','Background','Behind everything'],['opp','Opponent color','Their side of a matchup']];
 const Thm=(()=>{
