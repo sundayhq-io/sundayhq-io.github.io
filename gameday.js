@@ -6,7 +6,7 @@ const nextWk=()=>{if(typeof REAL==='undefined'||!FRIENDS_DB)return 0;for(let w=R
 const whenTxt=ms=>new Date(ms).toLocaleString('en-US',{weekday:'short',hour:'numeric',minute:'2-digit'}),dayTxt=ms=>new Date(ms).toLocaleString('en-US',{weekday:'long',month:'long',day:'numeric',hour:'numeric',minute:'2-digit'});
 /* ---- newest season file: from the website's own GitHub, where the updater saves it ---- */
 const Season={busy:false,at:0,
-  url(){const h=location.hostname.match(/^([a-z0-9-]+)\.github\.io$/i),r=location.pathname.split('/').filter(Boolean)[0];return h&&r?`https://raw.githubusercontent.com/${h[1]}/${r}/main/data26.json`:/^http/.test(location.protocol)?'data26.json':''},
+  url(){const h=location.hostname.match(/^([a-z0-9-]+)\.github\.io$/i),r=location.pathname.split('/').filter(x=>x&&!/\.html$/.test(x))[0]||(h&&h[0].toLowerCase());return h?`https://raw.githubusercontent.com/${h[1]}/${r}/main/data26.json`:/^http/.test(location.protocol)?'data26.json':''},
   good(d){return d&&d.season===REAL.season&&Number.isInteger(d.last)&&d.last>=REAL.last&&d.last<=18&&typeof d.rows==='string'&&Array.isArray(d.sched)&&d.sched.length===18&&d.kick&&d.dvp&&d.bye&&!/[<>]/.test(d.rows)&&(()=>{const k=r=>r.split('|').slice(0,2).join('|'),a=d.rows.split('\n'),b=REAL.rows.split('\n');return a.length>=b.length&&b.every((r,i)=>k(r)===k(a[i]))})()},
   // true when something new came in
   async refresh(force){if(Season.busy||typeof REAL==='undefined'||!RM||!force&&Date.now()-Season.at<6e5)return false;const u=Season.url();if(!u)return false;Season.busy=true;Season.at=Date.now();
