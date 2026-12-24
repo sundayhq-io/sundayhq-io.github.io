@@ -172,7 +172,10 @@ function aiMoves(){
 }
 
 /* ---- trades: evaluated from the AI team's side ---- */
-const eff=ids=>Math.pow(ids.reduce((a,i)=>a+Math.pow(tv(P[i]),1.5),0),1/1.5);
+// the best player in a deal counts for more: someone worth half as much carries about a third of the weight
+const PW=1.6,eff=ids=>Math.pow(ids.reduce((a,i)=>a+Math.pow(tv(P[i]),PW),0),1/PW);
+// how good a single player you would have to add to the lighter side to make it even
+const topUp=(lo,hi)=>Math.pow(Math.max(0,ids2(hi)-ids2(lo)),1/PW),ids2=ids=>ids.reduce((a,i)=>a+Math.pow(tv(P[i]),PW),0);
 const FULL={QB:1,RB:3,WR:3,TE:1};let needC={k:''};
 function teamNeeds(t){ // every team's position groups ranked against the league
   const k=S.week+S.teams.map(x=>x.roster.join()).join(';');
@@ -181,13 +184,37 @@ function teamNeeds(t){ // every team's position groups ranked against the league
       l.forEach(([i],r)=>{const q=(r+1)/S.n;if(q>.66)res[i].need.push(pos);else if(q<=.3)res[i].deep.push(pos)})}
     needC={k,res}}
   return needC.res[t]}
-const effFor=(t,ids,up,dn)=>{const n=teamNeeds(t);return Math.pow(ids.reduce((a,i)=>a+Math.pow(tv(P[i])*(n.need.includes(P[i].pos)?up:n.deep.includes(P[i].pos)?dn:1),1.5),0),1/1.5)};
+const effFor=(t,ids,up,dn)=>{const n=teamNeeds(t);return Math.pow(ids.reduce((a,i)=>a+Math.pow(tv(P[i])*(n.need.includes(P[i].pos)?up:n.deep.includes(P[i].pos)?dn:1),PW),0),1/PW)};
 // 0 to 100. Only a full 100 gets a yes.
 function interest(t,gets,gives){if(!gets.length||!gives.length)return 0;const j=judge(t,gets,gives);return j>=0?100:Math.round(clamp(100*(1+j/(eff(gives)*.7+5)),0,99))}
 function judge(t,gets,gives){const r=S.teams[t].roster,after=r.filter(i=>!gives.includes(i)).concat(gets);
   // near-even value gets it done; what moves the price is their needs, their lineup and a little personality
-  const lg=clamp((strength(after)-strength(r))*2,-10,4);
-  return effFor(t,gets,1.08,.9)+lg-effFor(t,gives,1.08,.97)*(.99+S.teams[t].style*.05)-Math.max(0,after.length-S.rounds)*2}
+  // an even deal gets a yes, and helping their lineup buys a little extra. They still will not be talked into a bad one
+  const lg=clamp((strength(after)-strength(r))*2,-9,4.5);
+  return effFor(t,gets,1.07,.94)+lg-effFor(t,gives,1.05,.96)*(.945+S.teams[t].style*.05)-Math.max(0,after.length-S.rounds)*1.5}
+/* ---- trade tools: what a deal does to both teams, how to even it up, and deals worth asking for ---- */
+const POSG={QB:1,RB:3,WR:3,TE:1},healthy=i=>est(P[i])*(outWeeks(P[i])>3?.4:1);
+function squadLook(rs){const T=S.teams.map((t,i)=>rs[i]||t.roster),wk=T.map(r=>best(r,p=>healthy(p.id)).reduce((a,i)=>a+(i==null?0:healthy(i)),0)),g={};for(const p in POSG)g[p]=T.map(r=>r.filter(i=>P[i].pos===p).map(healthy).sort((a,b)=>b-a).slice(0,POSG[p]).reduce((a,b)=>a+b,0));
+  const rk=(l,t)=>1+l.filter(x=>x>l[t]+1e-9).length;return t=>({pts:wk[t],rank:rk(wk,t),pos:Object.fromEntries(Object.keys(POSG).map(p=>[p,rk(g[p],t)]))})}
+function tradeLook(t,give,get){const m=S.teams[S.me].roster,h=S.teams[t].roster,a=squadLook({}),b=squadLook({[S.me]:m.filter(i=>!give.includes(i)).concat(get),[t]:h.filter(i=>!get.includes(i)).concat(give)});return{me:[a(S.me),b(S.me)],them:[a(t),b(t)]}}
+const freeToMove=i=>P[i].pos!=='K'&&P[i].pos!=='DST'&&!(S.rt&&typeof locked!=='undefined'&&locked(P[i]));
+// small changes that turn this deal into one they say yes to, or that get you more when you are giving too much
+function evenUp(t,give,get){const mine=S.teams[S.me].roster.filter(i=>!give.includes(i)&&freeToMove(i)),his=S.teams[t].roster.filter(i=>!get.includes(i)&&freeToMove(i)),o=[],hu=human(t),yes=(g,h)=>h.length&&g.length&&(hu?eff(g)>=eff(h)*.95:judge(t,g,h)>=0),ov=(g,h)=>eff(g)/eff(h)-1,size=(g,h)=>S.teams[S.me].roster.length-g.length+h.length<=S.rounds;
+  if(!yes(give,get)){for(const i of mine){const g=[...give,i];if(yes(g,get)&&size(g,get))o.push({add:i,c:ov(g,get)+.02})}
+    for(const i of give)for(const j of mine){const g=give.filter(x=>x!==i).concat(j);if(tv(P[j])>tv(P[i])&&yes(g,get))o.push({out:i,add:j,c:ov(g,get)})}
+    for(const i of get)for(const j of his){const h=get.filter(x=>x!==i).concat(j);if(P[j].pos===P[i].pos&&tv(P[j])<tv(P[i])&&yes(give,h))o.push({out:i,ask:j,c:Math.abs(ov(give,h))+.12})}
+    if(!o.length)for(let a=0;a<mine.length;a++)for(let b=a+1;b<mine.length;b++){const g=[...give,mine[a],mine[b]];if(yes(g,get))o.push({add:mine[a],add2:mine[b],c:ov(g,get)+.1})}}
+  else if(ov(give,get)>.05){for(const j of his){const h=[...get,j];if(tv(P[j])>=3&&yes(give,h)&&size(give,h))o.push({ask:j,more:1,c:ov(give,h)})}
+    for(const i of get)for(const j of his){const h=get.filter(x=>x!==i).concat(j);if(P[j].pos===P[i].pos&&tv(P[j])>tv(P[i])&&yes(give,h))o.push({out:i,ask:j,more:1,c:ov(give,h)})}}
+  const seen={},sane=o.filter(x=>x.c<.4);return(sane.length?sane:o).sort((a,b)=>a.c-b.c).filter(x=>{const k=x.add??'g'+x.ask;if(seen[k])return false;return seen[k]=1}).slice(0,3)}
+// deals that team would take and that make mine better, best ones first. who: one player to go get, or a position to upgrade
+function findDeals(who,pos){const mine=S.teams[S.me].roster.filter(freeToMove),base=strength(S.teams[S.me].roster),packs=[];for(let a=0;a<mine.length;a++){packs.push([mine[a]]);for(let b=a+1;b<mine.length;b++)packs.push([mine[a],mine[b]])}const pk=packs.map(g=>[g,eff(g)]),o=[],room=S.rounds-S.teams[S.me].roster.length,
+    lo=pos?S.teams[S.me].roster.filter(i=>P[i].pos===pos).map(healthy).sort((a,b)=>b-a).slice(0,POSG[pos]===3?2:1).pop()||0:0;
+  let T=[];S.teams.forEach((t,k)=>{if(k!==S.me)for(const i of t.roster)if(freeToMove(i)&&(who!=null?i===who:P[i].pos===pos&&healthy(i)>lo+.3))T.push([i,k])});T=T.sort((a,b)=>tv(P[b[0]])-tv(P[a[0]]));if(who==null&&T.length>40)T=T.slice(0,40);
+  for(const[i,t]of T){const v=eff([i]),hu=human(t),l=[];for(const[g,x]of pk)if(x>v*.86&&x<v*(who!=null?1.6:1.3)&&!(g.length===1&&g[0]===i))l.push([g,x]);l.sort((a,b)=>Math.abs(a[1]-v*1.03)-Math.abs(b[1]-v*1.03));let n=0;
+    for(const[g,x]of l.slice(0,who!=null?160:70)){const after=S.teams[S.me].roster.filter(j=>!g.includes(j)).concat(i),gain=strength(after)-base;if(who==null&&gain<.15)continue;if(!(hu?x>=v*.95:judge(t,g,[i])>=0))continue;o.push({t,give:g,get:[i],gain,ov:x/v-1});if(++n>=(who!=null?14:3))break}}
+  // no point adding a throw-in when one player already gets it done
+  const solo=o.filter(d=>d.give.length===1),seen={};return o.filter(d=>d.give.length===1||!solo.some(x=>x.t===d.t&&x.get[0]===d.get[0]&&d.give.includes(x.give[0]))).sort((a,b)=>(b.gain-b.ov*6)-(a.gain-a.ov*6)).filter(d=>{const k=who!=null?d.give.join():d.get[0];if(seen[k])return false;return seen[k]=1}).slice(0,who!=null?5:8)}
 const deadline=()=>S.phase==='season'&&!S.nopo&&S.week>(RM?9:11);
 function whatWouldItTake(t,want,base=[]){ // cheapest package from my roster the AI would accept
   const mine=S.teams[S.me].roster.filter(i=>!base.includes(i)),ok=[];const tryIt=g=>{const all=base.concat(g);if(judge(t,all,want)>=0)ok.push([eff(all)+all.length*3-(strength(S.teams[S.me].roster.filter(i=>!all.includes(i)).concat(want))-strength(S.teams[S.me].roster))*3,all])};
@@ -364,4 +391,4 @@ function games4(w){if(w<=regWeeks())return S.sched[w-1];if(!S.alive)return[];let
 function standings(){const r=S.teams.map((_,t)=>({t,w:0,l:0,d:0,pf:0,pa:0,st:''}));
   S.results.forEach((g,w)=>{if(!g||w>regWeeks())return;for(const x of g)for(const[t,f,a]of[[x.a,x.sa,x.sb],[x.b,x.sb,x.sa]]){const q=r[t];q.pf+=f;q.pa+=a;const c=f>a?'W':f<a?'L':'T';c==='W'?q.w++:c==='L'?q.l++:q.d++;q.st=q.st[0]===c?c+(+q.st.slice(1)+1):c+'1'}});
   return r.sort((a,b)=>b.w+b.d/2-a.w-a.d/2||b.pf-a.pf)}
-if(typeof module!=='undefined')module.exports={scMul,recW,scLbl,styleLine,kind,styleOf,usePool,playReal,setOuts,LW,teamW,get RM(){return RM},bigDay,passE,load,scored,backfill,live,team,RECW,GL,ptsOf,buildMates,interest,teamNeeds,newLeague,get S(){return S},set S(x){S=x},aiChoose,draft,teamAt,total,simWeek,best,standings,board:()=>board,rank:()=>rank,whatWouldItTake,judge,tv,freeAgents,proj,slots,rosterDuring,doTrade,regWeeks,est,strength,eff};
+if(typeof module!=='undefined')module.exports={tradeLook,evenUp,findDeals,topUp,scMul,recW,scLbl,styleLine,kind,styleOf,usePool,playReal,setOuts,LW,teamW,get RM(){return RM},bigDay,passE,load,scored,backfill,live,team,RECW,GL,ptsOf,buildMates,interest,teamNeeds,newLeague,get S(){return S},set S(x){S=x},aiChoose,draft,teamAt,total,simWeek,best,standings,board:()=>board,rank:()=>rank,whatWouldItTake,judge,tv,freeAgents,proj,slots,rosterDuring,doTrade,regWeeks,est,strength,eff};
