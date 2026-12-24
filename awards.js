@@ -18,7 +18,7 @@ const AW=[
  ['hof','p','Hall of Famer','Unlock the other 49']
 ].map(([id,t,n,d,m,goal])=>({id,t,n,d,m,goal}));
 const AWI=Object.fromEntries(AW.map(a=>[a.id,a])),LESS=new Set(['close','rank','left','low']);
-const newCareer=()=>({v:1,got:{},m:{},past:[],snd:0});
+const newCareer=()=>({v:1,got:{},m:{},past:[],gone:[],snd:0});
 const awPts=C=>AW.reduce((a,x)=>a+(C.got[x.id]?TIER[x.t][1]:0),0),AWMAX=AW.reduce((a,x)=>a+TIER[x.t][1],0);
 const awLevel=C=>{const p=awPts(C);let i=0;while(i<LEVELS.length-1&&p>=LEVELS[i+1][0])i++;return{i,n:LEVELS[i][1],p,next:LEVELS[i+1]}};
 // my games so far, oldest first. x marks weeks and players that were boosted on request, so they never earn anything
@@ -45,7 +45,7 @@ function awardScan(C,o={}){ // reads the whole current league, so nothing is mis
       if(g.s<g.os&&(S.gv||[]).some(v=>v.t===g.o&&v.w<=g.w&&g.ol.includes(v.i)))give('rev',`${N(S.gv.find(v=>v.t===g.o&&v.w<=g.w&&g.ol.includes(v.i)).i)}, ${k}`)}
     S.awk=G.length?G[G.length-1].w:0;
     if(S.seeds){const st=standings(),r=st.findIndex(x=>x.t===me),row=st[r],rec=`${row.w}-${row.l} in a ${S.n}-team league`;if(row.w>row.l)give('wrec',rec);if(row.l<=2)give('perfect',rec);if(S.seeds.includes(me))give('play',rec);if(r===0)give('seed',rec);if(r===S.n-1)give('rock',rec)}
-    if(S.phase==='done'&&!C.past.some(x=>x.id===S.lid)){const F=seasonFacts(),st=F.st;C.past.push({id:S.lid,md:S.nopo?2:RM?1:0,t:Date.now(),n:S.n,sc:scLbl(),sl:S.order.indexOf(me)+1,nm:T(me),w:F.row.w,l:F.row.l,d:F.row.d||0,rk:F.rank,end:F.end,ch:T(S.champ),tot:Math.round(F.tot),hi:[F.by[0].s,F.by[0].w],hit:[N(F.hit.i),F.hit.v],mvp:[N(F.mvp[0].i),+F.mvp[0].v.toFixed(1)],ty:F.type.n,ros:S.teams[me].roster.filter(i=>S.tot[i]).sort((a,b)=>S.tot[b].fp-S.tot[a].fp).map(i=>[N(i),P[i].pos,team(P[i]),S.tot[i].fp]),top:st.slice(0,8).map(x=>[T(x.t),x.w,x.l])});
+    if(S.phase==='done'&&!C.past.some(x=>x.id===S.lid)&&!(C.gone||[]).includes(S.lid)){const F=seasonFacts(),st=F.st;C.past.push({id:S.lid,md:S.nopo?2:RM?1:0,t:Date.now(),n:S.n,sc:scLbl(),sl:S.order.indexOf(me)+1,nm:T(me),w:F.row.w,l:F.row.l,d:F.row.d||0,rk:F.rank,end:F.end,ch:T(S.champ),tot:Math.round(F.tot),hi:[F.by[0].s,F.by[0].w],hit:[N(F.hit.i),F.hit.v],mvp:[N(F.mvp[0].i),+F.mvp[0].v.toFixed(1)],ty:F.type.n,ros:S.teams[me].roster.filter(i=>S.tot[i]).sort((a,b)=>S.tot[b].fp-S.tot[a].fp).map(i=>[N(i),P[i].pos,team(P[i]),S.tot[i].fp]),top:st.slice(0,8).map(x=>[T(x.t),x.w,x.l])});
       if(S.nopo)return fresh;const lg=`${S.n}-team league, ${scLbl()}`;give('fin',lg);put('done',C.past.filter(x=>x.md!==2).length,`${C.past.length} leagues finished`);put('fmt',new Set(C.past.map(x=>x.sc)).size,'All three finished');if(F.steal&&S.tot[F.steal.p.id])put('steal',F.steal.as-F.steal.end,`${F.steal.p.n}, ${F.steal.p.pos}${F.steal.as} to ${F.steal.p.pos}${F.steal.end}`);
       let rw=0,mr=0;for(const x of C.past.filter(x=>x.md!==2)){rw=x.end==='champ'?rw+1:0;mr=Math.max(mr,rw)}put('row',mr,'Two straight titles');
       if(S.champ===me){give('champ',lg);if(G.slice(0,4).filter(g=>g.s<g.os).length>=3)give('worst',lg);if(S.order.indexOf(me)===S.n-1)give('last',lg);if(S.n>=20)give('deep',lg);if(!S.tr)give('home',lg);if(S.n===32)give('king',lg)}
