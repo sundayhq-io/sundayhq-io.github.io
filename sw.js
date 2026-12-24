@@ -12,6 +12,6 @@ self.addEventListener('fetch',e=>{const q=e.request,u=new URL(q.url);if(q.method
   const font=/^fonts\.(googleapis|gstatic)\.com$/.test(u.hostname);if(u.origin!==location.origin&&!font)return;
   e.respondWith((async()=>{const old=()=>q.mode==='navigate'?caches.match(new Request('./')):caches.match(q,{ignoreSearch:u.origin===location.origin});
     if(font){const h=await caches.match(q);if(h)return h}
-    let wait;const net=fetch(q).then(r=>{if(r.ok||r.type==='opaque'){const k=r.clone();e.waitUntil(keep(q,k).catch(()=>{}))}return r});
+    let wait;const net=(q.mode==='navigate'?fetch(q.url,{cache:'no-cache',credentials:'same-origin'}):fetch(q)).then(r=>{if(r.ok||r.type==='opaque'){const k=r.clone();e.waitUntil(keep(q,k).catch(()=>{}))}return r});
     const slow=new Promise(ok=>{wait=setTimeout(async()=>{const h=await old();if(h)ok(h)},6000)});
     try{return await Promise.race([net,slow])}catch(x){const h=await old();if(h)return h;throw x}finally{clearTimeout(wait)}})())});

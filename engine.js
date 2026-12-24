@@ -65,7 +65,7 @@ function newLeague(o){
   if(o.ptd===5||o.ptd===6)S.ptd=o.ptd;if(o.tep===.5||o.tep===1)S.tep=o.tep;
   if(RM){S.rm=1;S.lw=Math.min(17,REAL.last);if(o.rt&&nextWk()){S.rt=1;S.w0=nextWk();S.lw=REAL.end;if(S.lw-S.w0<8)S.nopo=1}S.brd=o.brd==='pre'&&!S.rt?'pre':'now';realPpg()}
   S.teams=[...Array(o.n)].map((_,i)=>({name:i===o.team?o.name||NAMES[i]:NAMES[i],roster:[],style:rnd()}));
-  const others=shuffle([...Array(o.n).keys()].filter(i=>i!==o.team));others.splice(o.slot,0,o.team);S.order=others;
+  const others=shuffle([...Array(o.n).keys()].filter(i=>i!==o.team));others.splice(o.slot,0,o.team);S.order=Array.isArray(o.ord)&&o.ord.length===o.n&&o.ord[o.slot]===o.team&&new Set(o.ord).size===o.n&&o.ord.every(i=>Number.isInteger(i)&&i>=0&&i<o.n)?o.ord.slice():others;
   // 2027 rookies land somewhere believable: quarterbacks go to teams that need one
   const qb=shuffle(['NYJ','ARI','PIT','CLE','MIA','MIN','SEA','LAR','ATL','NO','IND','NYG']),all=shuffle(Object.keys(NFL));let q=0,k=0;
   for(const p of P)if(p.col&&live(p))S.land[p.id]=p.pos==='QB'?qb[q++]:all[k++%32];
