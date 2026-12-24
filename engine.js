@@ -331,6 +331,8 @@ function playAll(w){
 // ONE-TIME: one of your starting backs or receivers has a 60-point day. His QB and the other defense are rebuilt to match
 function bigDay(W,ids){const c=ids.map(i=>P[i]).filter(p=>p&&W.on[p.id]&&(p.pos==='RB'||p.pos==='WR')),wt=c.map(p=>Math.pow(est(p),3));if(!c.length)return false;let r=rnd()*wt.reduce((a,b)=>a+b,0),k=0;while(k<c.length-1&&(r-=wt[k])>0)k++;
   const p=c[k],v=Math.round((60.2+rnd()*rnd()*11)*10)/10,td=s=>s.ct+(s.rt||0);let b=null;for(let q=0;q<40;q++){const s=fitLine(p,v,'big');if(!b||td(s)<td(b))b=s;if(td(b)<=4)break}W.L[p.id]=b;S.bx={w:S.week,i:p.id};W.derive();return true}
+// who got hurt this week: player and what happened
+function rollHurt(on){const l=[];for(const p of P){if(!live(p)||!on[p.id]||p.pos==='K'||p.pos==='DST')continue;if(rnd()<{QB:.022,RB:.05,WR:.038,TE:.036}[p.pos]){const h=pickOf(HURT);if(h[1]>9&&rnd()<.5)continue;l.push([p.id,h])}}return l}
 function simWeek(){
   const w=S.week,sl=slots();S.news=[];if(!S.rt)aiMoves();fixLineup();
   // friends who forget: empty spots and players who are out get the best healthy bench player
@@ -339,14 +341,13 @@ function simWeek(){
   const lus=S.teams.map((t,i)=>S.mp&&human(i)?fill(S.hl[i],t.roster):S.rt&&i===S.me?fill(S.lineup,t.roster):i===S.me?[...S.lineup]:best(t.roster));
   const ex=ids=>ids.map(i=>i==null?0:+proj(P[i],w).toFixed(1)),bn=t=>S.teams[t].roster.filter(i=>!lus[t].includes(i)),before={};S.teams.forEach((_,t)=>before[t]=[ex(lus[t]),bn(t),ex(bn(t))]);
   S.pj=S.pj||{};for(const p of P)if(live(p))(S.pj[p.id]=S.pj[p.id]||[])[w]=+proj(p,w).toFixed(1);
-  S.lines={};const W=RM?playReal(w):playAll(w);const big=S.big;delete S.big;delete S.once;if(big&&bigDay(W,lus[S.me]))big();
+  S.lines={};const W=S.fk?Fk.play(w):RM?playReal(w):playAll(w);const big=S.big;delete S.big;delete S.once;if(big&&bigDay(W,lus[S.me]))big();
   for(const p of P){if(!live(p))continue;const a=S.pts[p.id]=S.pts[p.id]||[];if(!W.on[p.id]){a[w]=null;continue}
     const x=W.pts(p),st=W.L[p.id];a[w]=x;S.lines[p.id]=say1(p,st);const T=S.tot[p.id]=S.tot[p.id]||{g:0,fp:0};T.g++;T.fp=+(T.fp+x).toFixed(1);for(const q in st)T[q]=(T[q]||0)+st[q];const G=S.gl=S.gl||{};(G[p.id]=G[p.id]||{})[w]=GL[p.pos].map(q=>st[q]||0)}
   const sc=t=>Math.round(lus[t].reduce((a,i)=>a+(i==null?0:S.pts[i][w]||0),0)*10)/10;
   const g=games4(w);S.results[w]=g.map(([a,b])=>({a,b,sa:sc(a),sb:sc(b),la:lus[a],lb:lus[b],xa:before[a][0],xb:before[b][0],...(human(a)||human(b)?{ba:before[a].slice(1),bb:before[b].slice(1)}:{}),sl:SLOTS}));
   if(w>regWeeks())for(const r of S.results[w])if(r.sa===r.sb)S.seeds.indexOf(r.a)<S.seeds.indexOf(r.b)?r.sa=+(r.sa+.1).toFixed(1):r.sb=+(r.sb+.1).toFixed(1);
-  if(!RM)for(const p of P){if(!live(p)||S.pts[p.id][w]==null||p.pos==='K'||p.pos==='DST')continue;
-    if(rnd()<{QB:.022,RB:.05,WR:.038,TE:.036}[p.pos]){const h=pickOf(HURT);if(h[1]>9&&rnd()<.5)continue;S.inj[p.id]={k:h[0],until:w+h[1]};const o=owner(p.id);if(o>=0&&tv(p)>9||o===S.me)S.news.push([p.id,h[0],h[1],o])}}
+  if(!RM)for(const[i,h]of S.fk?W.hurt:rollHurt(W.on)){const p=P[i];S.inj[i]={k:h[0],until:w+h[1]};const o=owner(i);if(o>=0&&(tv(p)>9||o===S.me))S.news.push([i,h[0],h[1],o])}
   for(const[id,k,n,o]of S.news)note(`${P[id].n} (${S.teams[o]?S.teams[o].name:'free agent'}) hurt his ${k==='ACL'?'knee, torn ACL':k==='concussion'?'head, concussion':k}, out ${n>9?'for the season':n+' week'+(n>1?'s':'')}`,o===S.me);
   S.week++;if(RM)setOuts();if(S.mp){S.mp.rd={};for(const t in S.mp.h)S.hl[t]=best(S.teams[t].roster)}
   if(S.rt&&w<LW())aiMoves();
