@@ -12,6 +12,7 @@ wrapped.js   the end-of-season Wrapped show
 awards.js    the 50 awards and saved leagues
 friends.js   online leagues with friends (holds your database address)
 gameday.js   live leagues: kickoff locks, live scores, automatic weeks
+ring.js      the LED ring with real games and scores
 app.js       everything you see and tap
 manifest.json, sw.js, icon-*.png   make the site installable as an app
 update.py    gets the newest real stats (GitHub runs it by itself)
