@@ -18,6 +18,8 @@ const newCode=()=>{const a='ABCDEFGHJKMNPQRSTUVWXYZ23456789',r=crypto.getRandomV
 const myId=(()=>{let id='';try{id=localStorage.getItem('sundayhq-me')||''}catch(e){}if(!/^[a-z0-9]{16}$/.test(id)){id=[...crypto.getRandomValues(new Uint8Array(16))].map(x=>'abcdefghijklmnopqrstuvwxyz0123456789'[x%36]).join('');try{localStorage.setItem('sundayhq-me',id)}catch(e){}}return id})();
 // this browser may have gone by another id before its owner signed in
 const myOld=(()=>{try{const l=JSON.parse(localStorage.getItem('sundayhq-ids'));return Array.isArray(l)?l.filter(x=>/^[a-z0-9]{16}$/.test(x)):[]}catch(e){return[]}})(),isMe=u=>u===myId||myOld.includes(u);
+// team pictures are small copies made on the owner's device, never links to somewhere else
+const picOk=(s,n=4200)=>typeof s==='string'&&s.length<=n&&/^data:image\/(webp|jpeg);base64,[A-Za-z0-9+\/]{40,}={0,2}$/.test(s);
 /* What gets shared is only what can't be worked out: picks, rosters, lineups, results. Every stat is rebuilt from the real season. */
 const LOCAL=['me','lineup','pts','tot','gl','pj','lines','opp','bye','inj','queue','offers','news','pre','preW','awk','awd','fa','tr','trs','gv','rs','lid','big','once','bx','talent','land','fit'];
 function packLeague(){const o={...S};if(S.me>=0){o.hl={...S.hl,[S.me]:S.lineup};o.per={...S.per,[S.me]:{fa:S.fa,tr:S.tr,trs:S.trs,gv:S.gv}}}for(const k of LOCAL)delete o[k];return JSON.stringify(o)}
@@ -25,7 +27,7 @@ function unpackLeague(s,code){
   const o=JSON.parse(s),fk=o.fk===1;if(RM===fk)usePool(!fk);const I=x=>Number.isInteger(x)&&x>=0&&x<P.length,T=x=>Number.isInteger(x)&&x>=0&&x<o.n,str=(x,n)=>String(x??'').slice(0,n),ids=l=>(Array.isArray(l)?l:[]).filter(I);
   if(!(Number.isInteger(o.n)&&o.n>=8&&o.n<=32)||!o.mp||!Array.isArray(o.teams)||o.teams.length!==o.n||!['draft','season','done'].includes(o.phase)||!Number.isInteger(o.week)||o.week<1||o.week>19)throw Error('bad league');
   if(!['PPR','Half','Standard'].includes(o.scoring))o.scoring='PPR';if(![5,6].includes(o.ptd))delete o.ptd;if(![.5,1].includes(o.tep))delete o.tep;o.brd=o.brd==='pre'?'pre':'now';o.picks=ids(o.picks);o.teams.forEach(t=>{t.name=str(t.name,24);t.roster=ids(t.roster);t.style=+t.style||0});
-  const h={};for(const k in o.mp.h){const x=o.mp.h[k];if(T(+k)&&x)h[k]={u:isMe(str(x.u,16))?myId:str(x.u,16),lg:Number.isInteger(x.lg)&&LOGOS[x.lg]?x.lg:null,lc:/^#[0-9a-f]{6}$/i.test(x.lc)?x.lc:null}}
+  const h={};for(const k in o.mp.h){const x=o.mp.h[k];if(T(+k)&&x)h[k]={u:isMe(str(x.u,16))?myId:str(x.u,16),lg:Number.isInteger(x.lg)&&LOGOS[x.lg]?x.lg:null,lc:/^#[0-9a-f]{6}$/i.test(x.lc)?x.lc:null,...(x.nop?{nop:1}:picOk(x.pic)?{pic:x.pic}:{})}}
   o.mp={code,host:isMe(str(o.mp.host,16))?myId:str(o.mp.host,16),h,lob:o.mp.lob?1:0,clk:Math.max(20,Math.min(300,+o.mp.clk||90)),rd:o.mp.rd||{},tr:(Array.isArray(o.mp.tr)?o.mp.tr:[]).slice(-20).filter(x=>x&&T(x.a)&&T(x.b)).map(x=>({id:str(x.id,12),a:x.a,b:x.b,give:ids(x.give),get:ids(x.get)}))};
   (o.results||[]).forEach(R=>R&&R.forEach(r=>{r.sl=SLOTS}));o.log=(o.log||[]).slice(0,250).map(l=>({w:+l.w||1,x:str(l.x,300),m:0}));
   const old=S;S=o;if(fk){delete S.rm;delete S.rt;delete S.nopo;S.fk=1;S.y=2;S.v=2;S.fit=1;S.np=Math.min(P.length,Math.max(400,+S.np||P.length))}else{S.rm=1;delete S.fk;S.opp=REAL.opp;S.bye={...REAL.bye}}S.inj={};S.pts={};S.tot={};S.gl={};S.pj={};S.lines={};S.news=[];S.talent={};S.land={};S.lid='mp-'+code;S.hl=S.hl||{};S.per=S.per||{};S.awd=1;
