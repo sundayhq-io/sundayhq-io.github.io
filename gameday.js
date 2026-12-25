@@ -25,10 +25,30 @@ const Feed={w:0,G:{},L:{},T:{},ok:null,got:{},all:false,extra:'',
     tm.forEach(t=>Feed.G[t]=g);Object.assign(Feed.L,L);Feed.done=Feed.done||{};if(st==='post')Feed.done[id]=1},
   // the games my matchup cares about, so phones do not burn data. Looking at free agents or the league asks for every game, a player card for his
   need(){if(!S||!S.rt||S.phase!=='season'||S.week<=REAL.last)return[];if(Feed.w!==S.week)Feed.reset(S.week),Feed.done={};const g=(games4(S.week)||[]).find(x=>x.includes(S.me))||[];const T=new Set(g.flatMap(t=>S.teams[t].roster).map(i=>teamW(P[i],S.week)));return Object.entries(REAL.ev[S.week]||{}).filter(([id,[h,a,k]])=>Date.now()>=k&&!Feed.done[id]&&(Feed.all||T.has(h)||T.has(a)||Feed.extra===h||Feed.extra===a)).map(x=>x[0])},
-  async poll(){if(Feed.busy||typeof document!=='undefined'&&document.hidden)return false;const l=Feed.need().filter(id=>Date.now()-(Feed.got[id]||0)>4e4);if(!l.length)return false;Feed.busy=true;let ok=0;try{for(const id of l)try{const d=await Feed.get(id);Feed.read(id,d);Feed.got[id]=Date.now();ok++}catch(e){}}finally{Feed.busy=false}Feed.ok=ok>0;Feed.at=Date.now();return true}};
+  // on the Game tab, games that only matter to other matchups can wait a little longer
+  old(id,ms){const g=Feed.slow&&(games4(S.week)||[]).find(x=>x.includes(S.me)),[h,a]=(REAL.ev[S.week]||{})[id]||[],m=!g||S.teams[g[0]].roster.concat(S.teams[g[1]].roster).some(i=>[h,a].includes(teamW(P[i],S.week)));return Date.now()-(Feed.got[id]||0)>(m?ms:15e4)},
+  async poll(){if(Feed.busy||typeof document!=='undefined'&&document.hidden)return false;const l=Feed.need().filter(id=>Feed.old(id,4e4));if(!l.length)return false;Feed.busy=true;let ok=0;try{for(const id of l)try{const d=await Feed.get(id);Feed.read(id,d);Feed.got[id]=Date.now();ok++}catch(e){}}finally{Feed.busy=false}Feed.ok=ok>0;Feed.at=Date.now();return true}};
 // what a player has right now: points, how much game is left, and the words beside it
 function liveOf(p,w=S.week){const t=teamW(p,w),k=kickOf(p,w),x=proj(p,w),g=Feed.w===w&&Feed.G[t],o=outWeeks(p)>0;if(o&&!(Feed.w===w&&Feed.L[p.eid]))return{v:0,pj:0,txt:'Out',on:0};if(!k)return{v:0,pj:0,txt:'Bye',on:0};if(Date.now()<k)return{v:0,pj:x,txt:whenTxt(k),on:0};if(!g||g.st==='pre')return{v:null,pj:x,txt:Date.now()-k<144e5?'Started':'Played',on:1};
   let v=0,l=null;if(p.pos==='DST'){const d=Feed.T[t]||{};l={sk:d.sk||0,to:d.to||0,dt:d.dt||0,pa:d.pa||0};v=ptsOf(p,l)}else{l=Feed.L[p.eid];if(l){const r=recW(p);if(p.pos==='K'){v=l.xp;for(let i=0;i<l.fg;i++)v+=(l.far[i]||0)>=50?5:(l.far[i]||0)>=40?4:3}else v=l.py/25+l.pt*ptdV()-l.int*2+(l.ry+l.cy)/10+(l.rt+l.ct)*6+l.rec*r-l.fl*2+l.rd*6}}
   v=Math.round(v*10)/10;const pj=p.pos==='DST'?(g.left?v+(x-10)*g.left:v):v+x*g.left;return{v,pj:Math.round(pj*10)/10,txt:g.txt,on:g.st==='in'?2:3,l}}
 // true once his real game has kicked off this week, so his row shows points instead of a projection
 const begun=(p,w=S.week)=>!!(S&&S.rt&&S.phase==='season'&&w===S.week&&kickOf(p,w)&&Date.now()>=kickOf(p,w));
+/* ---- waivers: once a man's game kicks off he can not be added until the next Wednesday morning, only claimed ---- */
+// the first Wednesday at 3 AM Central after a moment
+const wedAfter=ms=>{const d=new Date(ms);let t=Date.UTC(d.getUTCFullYear(),d.getUTCMonth(),d.getUTCDate(),9);while(new Date(t).getUTCDay()!==3||t<=ms)t+=864e5;return t};
+const lastKick=p=>{for(const w of[S.week,S.week-1]){const k=w>0&&kickOf(p,w);if(k&&k<=Date.now())return k}return 0};
+// when he can be picked up again, or 0 when he is free right now
+const wvUntil=p=>{if(!S||!S.rt||S.phase!=='season')return 0;const k=lastKick(p),t=k?wedAfter(k):0;return t>Date.now()?t:0};
+const myClaims=(t=S.me)=>(S.cl&&S.cl[t])||[];
+const claimDue=c=>S.week>c.w&&Date.now()>=c.at,wvDue=()=>!!(S&&S.rt&&S.phase==='season'&&((S.aim&&Date.now()>=S.aim)||Object.values(S.cl||{}).some(l=>l.some(claimDue))));
+// worst record picks first. Whoever gets a man goes to the back of the line. AI teams shop after every person has had a turn
+function runWaivers(){const line=standings().map(r=>r.t).reverse(),got={},cl=S.cl||{};let go=true;
+  const out=(t,c,ok,why)=>{cl[t]=cl[t].filter(x=>x!==c);(got[t]=got[t]||[]).push({a:c.a,d:c.d,ok:ok?1:0,why})};
+  while(go){go=false;for(const t of[...line]){let c;while((c=(cl[t]||[]).find(claimDue))){const o=owner(c.a),r=S.teams[t].roster;
+        if(o>=0){out(t,c,0,o===t?'He is already on your team.':`${S.teams[o].name} got him first.`);continue}
+        if(c.d!=null&&!r.includes(c.d)&&r.length>=S.rounds){out(t,c,0,`${P[c.d].n} was already off your team, so there was no open spot.`);continue}
+        if(c.d==null&&r.length>=S.rounds){out(t,c,0,'Your roster was full.');continue}
+        const d=c.d!=null&&r.includes(c.d)?c.d:null;addDrop(t,c.a,d);S.log[0].x=S.log[0].x.replace(' added ',' claimed ');out(t,c,1,'');line.splice(line.indexOf(t),1);line.push(t);go=true;break}if(go)break}}
+  for(const t in cl)if(!cl[t].length)delete cl[t];S.cl=cl;if(Object.keys(got).length){S.cr=S.cr||{};for(const t in got)S.cr[t]={at:Date.now(),l:got[t]}}
+  if(S.aim&&Date.now()>=S.aim){delete S.aim;aiMoves()}fixLineup()}
